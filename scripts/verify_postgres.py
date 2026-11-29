@@ -54,7 +54,8 @@ def main() -> None:
             "-q",
             "tests/test_agent.py",
             "tests/test_trip_workflow.py",
-            "--junitxml=" + str(ROOT / ".local/r1-postgres.xml"),
+            "tests/test_trip_memories.py",
+            "--junitxml=" + str(ROOT / ".local/r2-postgres.xml"),
         ],
     ):
         subprocess.run(

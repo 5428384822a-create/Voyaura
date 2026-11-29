@@ -4,7 +4,7 @@ import { getTrip, getTrips, getTripVersions, type TripVersions } from '../api/tr
 import type { TripDetail, TripSummary } from '../types'
 import UiButton from './UiButton.vue'
 
-const emit=defineEmits<{ openRun:[id:string] }>()
+const emit=defineEmits<{ openRun:[id:string]; openMemories:[id:string] }>()
 const trips=ref<TripSummary[]>([]), detail=ref<TripDetail|null>(null)
 const versions=ref<TripVersions|null>(null)
 const loading=ref(false), error=ref(''), versionError=ref('')
@@ -38,6 +38,7 @@ onMounted(()=>load())
   <template v-else-if="detail">
    <UiButton variant="tertiary" @click="detail=null">返回行程列表</UiButton><h3>{{detail.title}}</h3>
    <p>{{detail.destination_city_name}} · {{detail.start_date??'日期待定'}} · {{detail.day_count}}天 · 行程第{{detail.revision??1}}版</p>
+   <UiButton variant="secondary" @click="emit('openMemories',detail.id)">记录这次旅行</UiButton>
    <p v-if="detail.verification_status==='conditional'" class="trip-notice">已保存条件草案，仍需核实开放、完整费用及交通条件。</p>
    <UiButton v-if="detail.source_run_id" variant="primary" @click="emit('openRun',detail.source_run_id)">打开行程与地图</UiButton>
    <p v-else>这份行程尚未关联规划任务，已保留原有内容。</p>

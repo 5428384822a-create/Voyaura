@@ -71,6 +71,10 @@ def memory_out(memory: CityMemory, storage: MediaStorage | None = None) -> CityM
         title=memory.title,
         body=memory.body,
         occurred_at=utc_timestamp(memory.occurred_at),
+        trip_id=memory.trip_id,
+        occurred_on=memory.occurred_on,
+        time_precision=memory.time_precision,
+        revision=memory.revision,
         visibility=memory.visibility,
         media=[
             MediaAssetOut(
@@ -370,7 +374,10 @@ def confirm_memory_update(
         )
 
     memory = require_memory(db, user=user, city=city, memory_id=memory_id)
+    if memory.trip_id is not None:
+        raise AppError("USE_TRIP_RECORD", "请在这次旅行的记忆页面编辑，以保留日期精度与版本。", status_code=409)
     memory.title = normalized_title(payload.title)
+    memory.revision += 1
     memory.body = normalized_body(payload.body)
     memory.occurred_at = utc_timestamp(payload.occurred_at)
     memory.visibility = payload.visibility
@@ -443,7 +450,10 @@ def confirm_memory_delete(
         )
 
     memory = require_memory(db, user=user, city=city, memory_id=memory_id)
+    if memory.trip_id is not None:
+        raise AppError("USE_TRIP_RECORD", "请在这次旅行的记忆页面预览并确认删除。", status_code=409)
     response = CityMemoryDeleteConfirmOut(
+        # Linked records must use the revision-bound R2 confirmation endpoint.
         status="deleted",
         memory_id=memory.id,
         city_adcode=city.adcode,

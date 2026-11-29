@@ -59,6 +59,7 @@ import type {
   RequirementsPreview,
 } from '../api/agent'
 import ActivityEditor from '../components/ActivityEditor.vue'
+import StorySourcePicker from '../components/StorySourcePicker.vue'
 import TripLibrary from '../components/TripLibrary.vue'
 import AgentRouteMap from '../components/AgentRouteMap.vue'
 import UiButton from '../components/UiButton.vue'
@@ -90,8 +91,10 @@ const emit = defineEmits<{
   memories: []
   dirtyChange: [dirty: boolean]
   runCreated: [run: AgentRun]
+  tripMemories: [id: string, runId?: string]
 }>()
 const mode = ref<'plan' | 'story'>(props.initialKind ?? 'plan')
+const storySourceIds = ref<string[]>([])
 const defaultCities = [
   { code: '440100', name: '广州市' },
   { code: '330100', name: '杭州市' },
@@ -942,7 +945,7 @@ function buildRequest(): RunCreate {
     allow_model:
       mode.value === 'plan' && allowModel.value && !inputPractice.value,
     allow_memory_access: mode.value === 'story' && allowMemory.value,
-    memory_ids: [],
+    memory_ids: mode.value === 'story' ? [...storySourceIds.value] : [],
   }
 }
 async function submit(retry = false, fromChat = false) {
@@ -956,6 +959,10 @@ async function submit(retry = false, fromChat = false) {
   }
   if (mode.value === 'story' && !allowMemory.value) {
     error.value = '请先授权读取选定城市与日期内的旅行记录。'
+    return
+  }
+  if (mode.value === 'story' && !storySourceIds.value.length && !retry) {
+    error.value = '请先读取可选记录，并勾选这次要整理的材料。'
     return
   }
   if (mode.value === 'story' && !goal.value.trim()) {
@@ -1035,6 +1042,10 @@ async function restore(id: string) {
   try {
     const value = await getAgentRun(id)
     if (!alive) return
+    if (value.kind === 'story' && typeof value.request.trip_id === 'string') {
+      emit('tripMemories', value.request.trip_id, value.id)
+      return
+    }
     mode.value = value.kind
     await Promise.resolve()
     useRun(value)
@@ -1193,7 +1204,7 @@ function eventLabel(status: string) {
             </UiButton>
           </div>
         </header>
-        <TripLibrary v-if="showTrips" :key="tripLibraryVersion" @open-run="openSavedTrip" />
+        <TripLibrary v-if="showTrips" :key="tripLibraryVersion" @open-run="openSavedTrip" @open-memories="emit('tripMemories',$event)" />
         <details
           v-if="mode === 'plan' && !inputPractice && !resultPractice"
           ref="chatDisclosure"
@@ -1898,13 +1909,14 @@ function eventLabel(status: string) {
                       >
                     </section>
                   </template>
-                  <label v-else class="consent story-consent"
+                  <StorySourcePicker v-if="mode==='story'" v-model="storySourceIds" :city-adcode="cityCode" :start-date="startDate" :days="Number(days)" :disabled="busy" @update:model-value="allowMemory=false" />
+                  <label v-if="mode==='story'" class="consent story-consent"
                     ><input
                       v-model="allowMemory"
                       type="checkbox"
                       required
                     /><span
-                      >允许读取所选城市与日期的私人记录<small
+                      >允许本次读取已勾选的私人记录<small
                         >仅在本服务内整理文字、日期和可用影像数量；不读取照片内容、不向外部传输。</small
                       ></span
                     ></label

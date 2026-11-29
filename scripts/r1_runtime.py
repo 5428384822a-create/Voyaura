@@ -7,6 +7,7 @@ import r0_runtime as runtime
 
 runtime.STATE = runtime.LOCAL / "r1-processes.json"
 runtime.LOGS = runtime.LOCAL / "r1-logs"
+runtime.PROFILE_LABEL = "R1"
 
 
 def initialize() -> dict[str, str]:

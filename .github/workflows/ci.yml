@@ -90,12 +90,13 @@ jobs:
       - run: python scripts/verify_e2e.py
         env:
           VOYAURA_E2E_CHANNEL: chromium
-          VOYAURA_E2E_REPORT: ${{ github.workspace }}/.local/r1-browser.xml
+          VOYAURA_E2E_REPORT: ${{ github.workspace }}/.local/r2-browser.xml
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: browser-acceptance
           path: |
-            .local/r1-browser.xml
+            .local/r2-browser.xml
+            .local/r2-browser-shots/
             .local/r1-browser-shots/
             .local/online-sync/e2e/

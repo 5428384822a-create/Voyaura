@@ -126,6 +126,7 @@ export interface AgentResult {
     vlog_count: number
   }>
   story_body?: string
+  edited_by_user?: boolean
   chat?: Array<{ role: 'user' | 'assistant'; text: string }>
   city_guide?: { title: string; note: string; source: string; reference_url: string } | null
 }
@@ -145,6 +146,10 @@ export interface AgentRun {
   saved_trip_revision?: number | null
   base_trip_id?: string | null
   base_trip_revision?: number | null
+  saved_story_id?: string | null
+  saved_story_revision?: number | null
+  base_story_id?: string | null
+  base_story_revision?: number | null
 }
 export interface AgentCapabilities {
   amap_configured: boolean

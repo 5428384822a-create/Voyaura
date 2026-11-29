@@ -87,6 +87,18 @@ function connectedResponses() {
   })
 }
 describe('第四轮导航与未保存编辑', () => {
+  it('R2最近任务打开所属旅行故事，而非丢失旅行上下文', async () => {
+    connectedResponses()
+    sessionStorage.setItem('voyaura.access-token', 'explicit-unit-token-at-least-thirty-two-characters')
+    const { wrapper, router } = await setup('/account')
+    wrapper.findComponent({ name: 'AccountHomeView' }).vm.$emit('openRun', {
+      id: 'story-unit-fixture', kind: 'story', request: { trip_id: 'trip-unit-fixture', city_adcode: '440100' },
+    })
+    await flushPromises()
+    expect(router.currentRoute.value.path).toBe('/journey/stories')
+    expect(router.currentRoute.value.query).toEqual({ trip: 'trip-unit-fixture', run: 'story-unit-fixture' })
+    expect(wrapper.find('[aria-label="这次旅行的记忆"]').exists()).toBe(true)
+  })
   it('验证后恢复故事直达链接的城市和日期，验证前不读取私人接口', async () => {
     connectedResponses()
     const { wrapper, router } = await setup(

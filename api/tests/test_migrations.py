@@ -36,7 +36,7 @@ def test_real_migration_chain_reaches_single_head(tmp_path: Path, start: str | N
         assert {"users", "city_memories", "media_assets", "agent_runs", "agent_artifacts", "trips", "trip_versions"} <= tables
         assert (
             db.execute("SELECT version_num FROM alembic_version").fetchone()[0]
-            == "0016_trip_workflow"
+            == "0017_trip_memories"
         )
         assert db.execute("SELECT COUNT(*) FROM city_visits").fetchone()[0] == 0
         assert db.execute("SELECT COUNT(*) FROM city_memories").fetchone()[0] == 0
@@ -91,6 +91,8 @@ def test_historical_rows_survive_sqlite_batch_migrations(tmp_path: Path) -> None
     with sqlite3.connect(database) as db:
         row = db.execute("SELECT title, body, visibility FROM city_memories").fetchone()
         assert row == ("fixture title", "preserve this text", "private")
+        assert db.execute("SELECT trip_id,place_id,occurred_on,time_precision,revision FROM city_memories").fetchone() == (
+            None, None, None, "legacy_datetime", 1)
         assert db.execute("SELECT check_in_source FROM city_visits").fetchone()[0] == "device"
         assert db.execute(
             "SELECT storage_key,upload_status,scan_status FROM media_assets"

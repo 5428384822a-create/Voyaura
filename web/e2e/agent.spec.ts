@@ -226,7 +226,7 @@ test('故事：实际保存测试记录→授权读取→编辑→确认，空�
   await page.getByLabel('回忆开始日期', { exact: true }).fill('2099-01-01')
   await page.locator('.travel-brief input[type=checkbox]').check()
   await page.getByRole('button', { name: '整理我的旅行故事', exact: true }).click()
-  await expect(page.locator('.result-status')).toContainText('信息不足')
+  await expect(page.getByText('请先读取可选记录，并勾选这次要整理的材料。', { exact: true })).toBeVisible()
   expect(await page.locator('.story-paper').count()).toBe(0)
   // Explicit local test fixture. Source=manual; not evidence of physical travel.
   await post(request, '/check-ins/manual-confirm', {
@@ -247,6 +247,9 @@ test('故事：实际保存测试记录→授权读取→编辑→确认，空�
     visibility: 'private',
   })
   await page.getByLabel('回忆开始日期', { exact: true }).fill('2026-12-01')
+  await page.getByRole('button', { name: '读取可选记录', exact: true }).click()
+  await page.getByLabel(`故事来源：[验收夹具·非真实旅行] ${testInfo.project.name}`, { exact: true }).check()
+  await page.locator('.story-consent input').check()
   await page.getByRole('button', { name: '整理我的旅行故事', exact: true }).click()
   await expect(page.locator('.story-paper textarea')).toHaveValue(/非真实旅行/)
   await page.locator('.story-paper input').fill('[用户编辑·本地验收] 我的测试故事')
