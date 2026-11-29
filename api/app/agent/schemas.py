@@ -2,7 +2,7 @@ import uuid
 from datetime import date, datetime
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, JsonValue, model_validator
 
 from app.agent.guide_stays import guide_source, parse_visit_duration
 
@@ -98,6 +98,12 @@ class RunCreate(StrictModel):
         return self
 
 
+class ActivityPlacement(StrictModel):
+    candidate_id: str = Field(min_length=1, max_length=160)
+    day: int = Field(ge=1, le=4)
+    stay_minutes: int = Field(ge=15, le=480)
+
+
 class DraftEdit(StrictModel):
     expected_revision: int = Field(ge=1)
     title: str | None = Field(default=None, min_length=1, max_length=160)
@@ -105,6 +111,44 @@ class DraftEdit(StrictModel):
     excluded_candidate_ids: list[str] | None = Field(default=None, max_length=12)
     daily_end: str | None = Field(default=None, pattern=r"^([01]\d|2[0-3]):[0-5]\d$")
     guide_references: list[GuideReference] | None = Field(default=None, max_length=12)
+    activities: list[ActivityPlacement] | None = Field(default=None, min_length=1, max_length=12)
+
+
+class RevisionRequest(StrictModel):
+    client_request_id: uuid.UUID
+    expected_revision: int = Field(ge=1)
+
+
+class RouteRefreshRequest(StrictModel):
+    expected_revision: int = Field(ge=1)
+    allow_external: bool = False
+
+
+class RequirementsPreviewRequest(StrictModel):
+    message: str = Field(min_length=2, max_length=1500)
+    current: RunCreate
+    allow_model: bool = False
+    allow_external: bool = False
+
+    @model_validator(mode="after")
+    def check_permission(self):
+        if self.allow_model and not self.allow_external:
+            raise ValueError("模型需求预览需要本次外部授权。")
+        return self
+
+
+class RequirementChange(BaseModel):
+    field: str
+    current: JsonValue
+    proposed: JsonValue
+
+
+class RequirementsPreviewOut(BaseModel):
+    proposed: RunCreate
+    changes: list[RequirementChange]
+    intent_source: Literal["local_rules", "deepseek"]
+    warnings: list[str]
+    requires_user_application: bool
 
 
 class ConfirmationRequest(StrictModel):
@@ -130,6 +174,10 @@ class RunOut(BaseModel):
     created_at: datetime
     updated_at: datetime
     saved_artifact_id: uuid.UUID | None = None
+    saved_trip_id: uuid.UUID | None = None
+    saved_trip_revision: int | None = None
+    base_trip_id: uuid.UUID | None = None
+    base_trip_revision: int | None = None
 
 
 class ConfirmationOut(BaseModel):

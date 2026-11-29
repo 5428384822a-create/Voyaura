@@ -97,7 +97,10 @@ def assemble_days(request: dict, groups: list[list[dict]], legs: list[dict]) -> 
     edge_map = {(x["from_id"], x["to_id"]): x for x in legs}
     days = []
     flexible = flexible_sightseeing(request)
-    latest = minutes(request["daily_start"]) + usable_day_minutes(request) if flexible else None
+    latest = (
+        minutes(request["daily_start"]) + usable_day_minutes(request)
+        if flexible and not request.get("activity_layout") else None
+    )
     quota = request.get("stops_per_day")
     for index, group in enumerate(groups):
         now = minutes(request["daily_start"])

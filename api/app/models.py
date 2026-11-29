@@ -290,6 +290,13 @@ class Trip(Base):
     confirmed_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
+    revision: Mapped[int] = mapped_column(Integer, default=1, server_default="1")
+    source_run_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("agent_runs.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    verification_status: Mapped[str] = mapped_column(
+        String(32), default="unverified", server_default="unverified"
+    )
 
     user: Mapped[User] = relationship(back_populates="trips")
     days: Mapped[list["TripDay"]] = relationship(

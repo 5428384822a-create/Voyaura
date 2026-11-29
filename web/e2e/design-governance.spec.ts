@@ -39,7 +39,7 @@ async function layout(page: Page) {
   })
 }
 async function contrast(page: Page, selector: string) {
-  return page.locator(selector).first().evaluate(el => {
+  return page.locator(selector).filter({ visible: true }).first().evaluate(el => {
     const rgb = (s: string) => s.match(/[\d.]+/g)!.map(Number)
     const lum = (s: string) => {
       const c = rgb(s).slice(0, 3).map(v => { const n = v! / 255; return n <= .04045 ? n / 12.92 : ((n + .055) / 1.055) ** 2.4 })

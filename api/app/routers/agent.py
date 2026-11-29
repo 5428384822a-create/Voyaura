@@ -13,6 +13,10 @@ from app.agent.schemas import (
     ConfirmationRequest,
     ConfirmRequest,
     DraftEdit,
+    RequirementsPreviewOut,
+    RequirementsPreviewRequest,
+    RevisionRequest,
+    RouteRefreshRequest,
     RunCreate,
     RunOut,
 )
@@ -33,6 +37,7 @@ from app.agent.tools import (
     valid_coordinates,
 )
 from app.agent.travel_chat import model_credentials
+from app.agent.workflow import fork_plan, preview_requirements, refresh_routes
 from app.auth import get_actor
 from app.database import get_db
 from app.integrations.amap import AMapClient, get_amap_client
@@ -113,6 +118,21 @@ def search_attractions(payload: PoiSearchDraft, actor: Actor, client: MapClient)
 @router.post("/runs", response_model=RunOut, status_code=201)
 def start_run(payload: RunCreate, db: Db, actor: Actor, client: MapClient) -> RunOut:
     return out(db, create_run(db, actor, payload, client))
+
+
+@router.post("/requirements/preview", response_model=RequirementsPreviewOut)
+def propose_requirements(payload: RequirementsPreviewRequest, db: Db, actor: Actor) -> dict:
+    return preview_requirements(db, payload)
+
+
+@router.post("/runs/{run_id}/revision", response_model=RunOut, status_code=201)
+def create_revision(run_id: uuid.UUID, payload: RevisionRequest, db: Db, actor: Actor) -> RunOut:
+    return out(db, fork_plan(db, actor, run_id, payload))
+
+
+@router.post("/runs/{run_id}/routes/refresh", response_model=RunOut)
+def update_routes(run_id: uuid.UUID, payload: RouteRefreshRequest, db: Db, actor: Actor, client: MapClient) -> RunOut:
+    return out(db, refresh_routes(db, actor, run_id, payload.expected_revision, payload.allow_external, client))
 
 
 @router.get("/runs")

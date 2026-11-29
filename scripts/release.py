@@ -47,13 +47,14 @@ def safe_path(name: str) -> bool:
         return False
     if path.suffix in {".db", ".sqlite", ".sqlite3", ".log", ".pyc"}:
         return False
-    if name.startswith(("api/", "web/", "scripts/", "infra/", "worker/", "docs/r0/")):
+    if name.startswith(("api/", "web/", "scripts/", "infra/", "worker/", "docs/r0/", "docs/r1/", "contracts/")):
         return not name.startswith(("infra/data/", "worker/data/", "docs/design/"))
     return name in {
         "README.md", "AGENTS.md", "package.json", ".gitignore", ".dockerignore",
         ".env.example", ".env.prod.example", "docx/THIRD_PARTY_NOTICES.md",
         "docx/RUNBOOK.md", "docx/DEPLOYMENT.md",
         "PLAN.md", "PROGRESS.md", "启动_R0.cmd", "停止_R0.cmd",
+        "CONTRIBUTING.md", "启动_R1.cmd", "停止_R1.cmd",
     }
 
 
@@ -102,6 +103,8 @@ def check(web_url: str, api_url: str) -> dict:
         back = json.load(response)
     if front != back or not back.get("source_commit"):
         raise RuntimeError("Frontend/API release identities differ or are unavailable.")
+    if INFO.exists() and json.loads(INFO.read_text(encoding="utf-8")) != back:
+        raise RuntimeError("Running build does not match this source candidate.")
     with urlopen(api_url.rstrip("/") + "/health", timeout=5) as response:
         assert response.status == 200
     return {"identity_matches": True, "identity": back, "note": "Build identity and liveness only; not Provider readiness."}
@@ -111,14 +114,14 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="action", required=True)
     command = sub.add_parser("prepare")
-    command.add_argument("--release", default="r0.1.0-rc.2")
+    command.add_argument("--release", default="r1.0.0-rc.1")
     command.add_argument("--allow-dirty", action="store_true")
     command = sub.add_parser("package")
     command.add_argument("--output", type=Path, required=True)
     sub.add_parser("verify")
     command = sub.add_parser("check")
-    command.add_argument("--web", default="http://127.0.0.1:5198")
-    command.add_argument("--api", default="http://127.0.0.1:8030")
+    command.add_argument("--web", default="http://127.0.0.1:5208")
+    command.add_argument("--api", default="http://127.0.0.1:8040")
     args = parser.parse_args()
     if args.action == "prepare":
         result = prepare(args.release, args.allow_dirty)

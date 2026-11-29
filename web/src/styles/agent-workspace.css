@@ -460,6 +460,10 @@
   align-content: center;
   font-weight: 600;
 }
+.xiaoxi-guide-references:not([open]) {
+  padding-top: 4px;
+  padding-bottom: 4px;
+}
 .xiaoxi-guide-references > p,
 .xiaoxi-stay-sources {
   font-size: var(--font-secondary);

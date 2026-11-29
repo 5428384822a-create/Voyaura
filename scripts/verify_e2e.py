@@ -6,6 +6,7 @@ explicitly labelled fixtures. Logs stay under ignored .local; no token is printe
 
 from __future__ import annotations
 
+import json
 import os
 import secrets
 import shutil
@@ -15,6 +16,7 @@ import sys
 import time
 import urllib.request
 import uuid
+from datetime import UTC, datetime
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -85,6 +87,21 @@ def main() -> int:
         raise RuntimeError("Node/npm are required; run npm ci in web first.")
     processes = []
     logs = []
+    # Fresh clones have no ignored build metadata. Prepare a truthful test identity,
+    # retaining any existing release identity and removing only files this run owns.
+    created_metadata = []
+    metadata = [ROOT / "api/app/release-info.json", ROOT / "web/public/version.json"]
+    payload = None
+    if not any(path.exists() for path in metadata):
+        info = {"product": "Voyaura", "release": "e2e-local", "channel": "test",
+                "source_commit": subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip(),
+                "source_dirty": bool(subprocess.check_output(["git", "status", "--porcelain"], cwd=ROOT, text=True).strip()),
+                "built_at": datetime.now(UTC).isoformat()}
+        payload = json.dumps(info, ensure_ascii=False, indent=2) + "\n"
+        for path in metadata:
+            with path.open("x", encoding="utf-8") as file:
+                file.write(payload)
+            created_metadata.append(path)
     try:
         commands = [
             (
@@ -144,6 +161,9 @@ def main() -> int:
                     process.kill()
         for log in logs:
             log.close()
+        for path in created_metadata:
+            if path.exists() and path.read_text(encoding="utf-8") == payload:
+                path.unlink()
         print("Isolated test evidence:", folder)
 
 

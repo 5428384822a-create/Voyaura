@@ -51,3 +51,21 @@ class SavedArtifact(Base):
     content_digest: Mapped[str] = mapped_column(String(64))
     acknowledgement: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class TripVersion(Base):
+    """Immutable mapping from a confirmed run/artifact to a formal trip revision."""
+
+    __tablename__ = "trip_versions"
+    __table_args__ = (
+        UniqueConstraint("trip_id", "revision", name="uq_trip_version_revision"),
+        UniqueConstraint("run_id", name="uq_trip_version_run"),
+    )
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    trip_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("trips.id", ondelete="CASCADE"), index=True)
+    revision: Mapped[int] = mapped_column(Integer)
+    run_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("agent_runs.id", ondelete="RESTRICT"))
+    artifact_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("agent_artifacts.id", ondelete="RESTRICT")
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)

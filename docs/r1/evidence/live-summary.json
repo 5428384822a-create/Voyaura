@@ -1,0 +1,38 @@
+{
+  "checked_at": "2026-11-29T13:54:28.977801+00:00",
+  "verified_runtime_build": {
+    "product": "Voyaura",
+    "release": "r1.0.0-rc.1",
+    "source_commit": "0cb1b51535438143716d39d480264e51897d48a9",
+    "source_dirty": false,
+    "built_at": "2026-11-29T13:49:23.002108+00:00",
+    "channel": "candidate"
+  },
+  "business_source_sha256": "069aced8777521f5ae956f7fc05021dc7427db7c51017ce8cc153b93a3fe2471",
+  "business_source_file_count": 153,
+  "state": "passed",
+  "authored_acceptance_plan": true,
+  "personal_travel_history": false,
+  "real_provider": "AMap",
+  "model_called": false,
+  "image_called": false,
+  "trip_revision": 2,
+  "verification_status": "conditional",
+  "stop_count": 7,
+  "route_count": 5,
+  "checks": [
+    "real_named_poi_search",
+    "real_pois_and_route_evidence",
+    "cross_day_stay_edit_and_stale_confirmation_409",
+    "explicit_route_refresh_and_real_feedback",
+    "conflict_blocked_save_and_explicit_layout_recovery",
+    "atomic_formal_trip_save_and_idempotence",
+    "revision_draft_does_not_change_saved_trip",
+    "same_trip_revision_two_and_immutable_history",
+    "get_restore_no_extra_calls",
+    "plan_did_not_create_city_visit"
+  ],
+  "conflict_recovery_observed": true,
+  "online_website_modified": false,
+  "note": "真实HTTP与地图验收运行于上述commit。后续资料/CI字体依赖补齐不改变此处业务源码摘要；原始报告/截图保存在本机独立R1目录，未上传凭证或私库。"
+}

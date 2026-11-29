@@ -1,35 +1,57 @@
-# Voyaura R0 · 独立候选版本
+# Voyaura · R1 协作开发版
 
-本目录包含可编辑源码和独立运行工具，来源于b22d9f7。R0先完成可信发行基础与现有规划闭环，不新增完整Trip、多人、语音或轨迹功能。
+旅行需求→核对条件→真实地点与交通→编辑安排→明确确认→正式行程→恢复与继续修订。
 
-## 首次运行
+- 协作分支：[codex/r1-trip-workflow](https://github.com/5428384822a-create/Voyaura/tree/codex/r1-trip-workflow)。团队入口：[docs/r1/README.md](docs/r1/README.md)。
+- 稳定基线：[r0.1.0-rc.2](https://github.com/5428384822a-create/Voyaura/tree/r0.1.0-rc.2)，3d81dec；保留原R0标签和发行包。
+- R1为本地候选；未部署服务器，未合并main。当前已验证与待验收见[交接状态](docs/r1/HANDOFF.md)。
 
-要求Python3.12和Node24 LTS（当前本机Node25可构建，但部分开发依赖有engine提示）。
+## 运行
+
+推荐Python3.12、Node24 LTS。当前Windows本机使用Python3.12.8/Node25.8.1；GitHub Node24构建已通过，部分本机开发依赖有engine提示。首次安装（使用uv；已将python指向3.12时也可直接运行安装脚本）：
 
 ```powershell
-python scripts/install.py --dependencies-only
-api/.venv/Scripts/python.exe scripts/release.py prepare --release r0.1.0-rc.2
+uv run --no-project --python 3.12 python scripts/install.py --dependencies-only
+api/.venv/Scripts/python.exe scripts/release.py prepare --release r1.0.0-rc.1
 npm --prefix web run build
-api/.venv/Scripts/python.exe scripts/r0_runtime.py start
+api/.venv/Scripts/python.exe scripts/r1_runtime.py start
 ```
 
-源码包没有.git时无需prepare，直接使用随包已构建版本；先执行 `python scripts/release.py verify` 校验文件，再安装依赖并start。Python3.14不在安装脚本支持范围，使用Python3.12或uv指定3.12。
+已安装的本机目录可双击启动_R1.cmd。网页http://127.0.0.1:5208/，API http://127.0.0.1:8040/docs。首次启动创建独立.local档案、随机令牌，迁移并初始化空数据库；不复制私人照片、原令牌和原库。连接档案时本机读取.local/access-token.txt，不把令牌放进URL或共享仓库。
 
-默认网页 http://127.0.0.1:5198/，API http://127.0.0.1:8030/docs。首次start创建本目录.local下的新SQLite档案与随机访问令牌，不读取原项目私人数据。令牌在.local/access-token.txt，本机查看并输入连接窗口，不写入URL。
+源码ZIP没有.git时直接使用包内构建与元数据，先运行`python scripts/release.py verify`，再安装依赖和start，无需prepare。不要把整个含.local的开发目录分享出去。
 
-配置地图可在首次start显式传入 `--map-config-file 本机配置文件路径`，仅使用其中VOYAURA_AMAP_WEB_KEY和VOYAURA_AMAP_WEB_PRIVATE_KEY。工具只记住文件路径，不复制密钥；分享包不会携带该路径或配置。配置Key不等于授权：生成前仍需勾选本次查询。模型/影像在默认profile中关闭。
+需要地图时用`start --map-config-file 本机配置文件路径`，仅取VOYAURA_AMAP_WEB_KEY和VOYAURA_AMAP_WEB_PRIVATE_KEY，启动工具只记住路径。配置不等于本次授权；生成和交通刷新各自明确授权。默认模型/影像关闭。没有JS地图Key时显示真实坐标示意，非导航底图。
 
-停止：`api/.venv/Scripts/python.exe scripts/r0_runtime.py stop`；状态：同脚本status。仅操作本副本登记的进程。
+停止：`api/.venv/Scripts/python.exe scripts/r1_runtime.py stop`。仅停止本R1登记且创建时间匹配的进程，不清数据，不停止R0或原项目。
 
-## 验收与版本
+## 验证
 
-- `GET /version.json` 是前端身份，`GET /api/v1/version` 是后端身份。
-- `python scripts/release.py check`比较两者并检查API存活，不等于所有外部服务就绪。
-- `api/.venv/Scripts/python.exe scripts/verify_r0_live.py --execute --output 验收报告路径` 执行明确的真实高德验收，需求标明是测试计划，模型和影像关闭，不记录实际到访。
-- 该验收检查真实地点与路段、未知项、编辑后旧确认拒绝、明确保存、幂等、恢复以及保存计划不点亮城市；失败会真实报告，不填样例冒充成功。
+```powershell
+# api目录
+.venv/Scripts/python.exe -m pytest -q
+.venv/Scripts/python.exe -m ruff check app tests
+# web目录
+npm run test
+npm run build
+# 仓库根目录
+api/.venv/Scripts/python.exe scripts/contracts.py --check
+api/.venv/Scripts/python.exe scripts/verify_e2e.py
+api/.venv/Scripts/python.exe scripts/release.py check
+```
 
-## 可带走的发布包
+浏览器脚本使用独立SQLite、明确测试输入与关闭的外部Provider。全新Git克隆缺少忽略的版本文件时生成标为test的真实提交身份，结束只清理本次文件，不覆盖已有发行身份。真实地图验证另运行`verify_r1_live.py --execute --output 报告路径`；会使用实际地图额度，不在普通CI自动执行。模型实测另行授权和验收。
 
-提交并prepare、build后运行 `python scripts/release.py package --output 新的ZIP路径`。包内含源码、静态构建、锁文件、配置模板和R0文档，不含.git、.local、数据库、私密配置、令牌、依赖和历史图册。解压后verify可逐文件校验。
+PostgreSQL测试使用专用localhost数据库voyaura_r1_test，禁止指定生产库。可用`docker compose -f infra/compose.r1-test.yml up -d --wait`建立本机测试容器，连接URL见该文件（口令仅供隔离测试）；设置VOYAURA_TEST_POSTGRES_URL后运行`api/.venv/Scripts/python.exe scripts/verify_postgres.py`。脚本升级迁移并执行Agent/Trip真实HTTP数据库测试；Provider仍为明确替身。
 
-此包是本地候选，线上部署和真实多用户、媒体生产环境另行验收。详细范围与接口见docs/r0；实际结果记录在R0外层“验收证据”和“交付材料”，不能把历史测试数量当本次结果。
+本机依赖镜像曾返回403，独立R1环境复用了已验收R0的公共依赖文件，未复制配置/数据；新机安装和GitHub CI结果分别报告。
+
+## 边界
+
+核心规划支持1—4天、最多12候选。费用仅景点已知下界，住宿/餐食/往返/预约未完整核实。正式Trip confirmed表示用户已保存；核实状态独立保留conditional，不代表实际到访。
+
+活动支持日期、顺序、停留、移除和补回已有候选；不是任意文本虚构新地点。改动引入的缺失交通如实标未知，需本次授权补查。已存版本不可变，修订草案不修改正式行程，确认后同事务更新；冲突409不覆盖新版本。
+
+多人账号、真实模型/影像、真机定位和线上生产栈单独验收。城市接驳工具原有更大范围的模型研究预览，不代表核心4天求解已经扩大。
+
+Linux图片标题渲染需安装fonts-noto-cjk，或设置VOYAURA_IMAGE_CAPTION_FONT_PATH。CI与API容器已声明依赖；本机未执行Docker镜像构建。完整验收见docs/r1/VALIDATION.md。

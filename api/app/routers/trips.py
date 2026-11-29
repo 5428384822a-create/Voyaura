@@ -8,6 +8,7 @@ from fastapi import APIRouter, Depends, Path, Query
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, selectinload
 
+from app.agent.models import AgentRun, TripVersion
 from app.auth import require_actor_username
 from app.database import get_db
 from app.errors import AppError
@@ -63,6 +64,9 @@ def _summary_out(trip: Trip) -> TripSummaryOut:
         total_budget_yuan=trip.total_budget_yuan,
         created_at=trip.created_at,
         updated_at=trip.updated_at,
+        revision=trip.revision,
+        source_run_id=trip.source_run_id,
+        verification_status=trip.verification_status,
     )
 
 
@@ -218,3 +222,20 @@ def get_trip(
     username: Annotated[str, Query(min_length=1, max_length=64)] = "AuroraRovella",
 ) -> TripDetailOut:
     return _detail_out(_require_trip(db, trip_id, username))
+
+
+@router.get("/{trip_id}/versions")
+def list_versions(
+    trip_id: uuid.UUID, db: Annotated[Session, Depends(get_db)],
+    username: Annotated[str, Query(min_length=1, max_length=64)] = "AuroraRovella",
+    limit: Annotated[int, Query(ge=1, le=100)] = 20,
+    offset: Annotated[int, Query(ge=0)] = 0,
+) -> dict:
+    trip = _require_trip(db, trip_id, username)
+    rows = db.execute(select(TripVersion, AgentRun).join(AgentRun, AgentRun.id == TripVersion.run_id)
+                      .where(TripVersion.trip_id == trip.id).order_by(TripVersion.revision.desc())
+                      .limit(limit).offset(offset)).all()
+    return {"trip_id": str(trip.id), "current_revision": trip.revision, "limit": limit, "offset": offset,
+            "items": [{"revision": version.revision, "run_id": str(run.id), "title": run.title,
+                       "verification_status": run.result_snapshot.get("verification_status"),
+                       "created_at": version.created_at} for version, run in rows]}

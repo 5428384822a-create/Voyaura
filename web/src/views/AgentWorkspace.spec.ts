@@ -17,6 +17,9 @@ vi.mock('../api/agent', () => ({
   previewAgentConfirmation: vi.fn(),
   confirmAgentRun: vi.fn(),
   sendCompanionMessage: vi.fn(),
+  previewRequirements: vi.fn(),
+  forkAgentPlan: vi.fn(),
+  refreshAgentRoutes: vi.fn(),
 }))
 vi.mock('../api/poi', () => ({ searchAttractions: vi.fn() }))
 const fixture = (): AgentRun => ({
@@ -108,6 +111,30 @@ beforeEach(() => {
   vi.mocked(api.createAgentRun).mockResolvedValue(fixture())
 })
 describe('小曦工作流交互边界（明确测试替身）', () => {
+  it('条件提议需主动应用，核对阶段不创建任务，生成使用可见表单而非再次解释消息', async () => {
+    vi.mocked(api.sendCompanionMessage).mockResolvedValue({text:'可以带入这些条件。',planning_request:'广州三天轻松旅行',source:'local'})
+    vi.mocked(api.previewRequirements).mockImplementation(async (_message,current) => ({
+      proposed:{...current,days:3,goal:'广州三天轻松旅行'},changes:[{field:'days',current:2,proposed:3}],
+      intent_source:'local_rules',warnings:[],requires_user_application:true,
+    }))
+    const wrapper=mount(AgentWorkspace)
+    await flushPromises()
+    await wrapper.get('[aria-label="旅行对话"]').setValue('广州三天轻松旅行')
+    await wrapper.get('.xiaoxi-travel-chat-form').trigger('submit')
+    await flushPromises()
+    await button(wrapper,'核对旅行条件').trigger('click')
+    await flushPromises()
+    expect((wrapper.get('[aria-label="旅行天数"]').element as HTMLSelectElement).value).toBe('2')
+    expect(api.createAgentRun).not.toHaveBeenCalled()
+    await button(wrapper,'应用到规划表单').trigger('click')
+    await flushPromises()
+    expect((wrapper.get('[aria-label="旅行天数"]').element as HTMLSelectElement).value).toBe('3')
+    expect(api.createAgentRun).not.toHaveBeenCalled()
+    await wrapper.get('form.travel-brief').trigger('submit')
+    await flushPromises()
+    expect(api.createAgentRun).toHaveBeenCalledWith(expect.objectContaining({days:3,goal:'广州三天轻松旅行'}))
+    expect(vi.mocked(api.createAgentRun).mock.calls[0]![0]).not.toHaveProperty('chat_message')
+  })
   it('配置了地图服务也不会代替用户授权生成请求', async () => {
     vi.mocked(api.getAgentCapabilities).mockResolvedValue({
       amap_configured: true, model_configured: false, intent_default: 'local_rules',
@@ -170,7 +197,7 @@ describe('小曦工作流交互边界（明确测试替身）', () => {
       allow_model: false,
     }))
     expect(wrapper.find('.xiaoxi-travel-chat').text()).toContain('可以把这个想法带进路线。')
-    expect(button(wrapper, '生成行程草案').exists()).toBe(true)
+    expect(button(wrapper, '核对旅行条件').exists()).toBe(true)
     expect(api.createAgentRun).not.toHaveBeenCalled()
     expect(api.confirmAgentRun).not.toHaveBeenCalled()
   })

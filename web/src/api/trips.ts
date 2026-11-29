@@ -23,3 +23,11 @@ export function getTrip(tripId: string, username = getOwnerUsername()): Promise<
   const params = new URLSearchParams({ username })
   return request(`/trips/${encodeURIComponent(tripId)}?${params.toString()}`)
 }
+
+export interface TripVersions {
+  current_revision: number
+  items: Array<{ revision: number; run_id: string; title: string; verification_status: string; created_at: string }>
+}
+export function getTripVersions(tripId: string): Promise<TripVersions> {
+  return request(`/trips/${encodeURIComponent(tripId)}/versions?${new URLSearchParams({ username: getOwnerUsername() })}`)
+}
