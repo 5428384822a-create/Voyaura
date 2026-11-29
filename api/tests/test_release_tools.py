@@ -1,12 +1,24 @@
 """Release and process ownership checks use temporary repos/files, not user data."""
 
 import importlib
+import io
 import json
 import subprocess
 import zipfile
 from pathlib import Path
 
 import pytest
+
+
+def test_release_check_rejects_another_consistent_release(monkeypatch, tmp_path):
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[2] / "scripts"))
+    release = importlib.import_module("release")
+    info = tmp_path / "release-info.json"
+    info.write_text(json.dumps({"source_commit": "a" * 40}), encoding="utf-8")
+    monkeypatch.setattr(release, "INFO", info)
+    monkeypatch.setattr(release, "urlopen", lambda *args, **kwargs: io.StringIO(json.dumps({"source_commit": "b" * 40})))
+    with pytest.raises(RuntimeError, match="this source candidate"):
+        release.check("http://explicit.test", "http://explicit.test")
 
 
 def test_package_excludes_even_tracked_private_files_and_detects_tampering(monkeypatch, tmp_path):

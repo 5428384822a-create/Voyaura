@@ -141,6 +141,10 @@ export interface AgentRun {
   created_at: string
   updated_at: string
   saved_artifact_id: string | null
+  saved_trip_id?: string | null
+  saved_trip_revision?: number | null
+  base_trip_id?: string | null
+  base_trip_revision?: number | null
 }
 export interface AgentCapabilities {
   amap_configured: boolean
@@ -178,7 +182,32 @@ export interface DraftEdit {
   excluded_candidate_ids?: string[]
   daily_end?: string
   guide_references?: GuideReference[]
+  activities?: ActivityPlacement[]
 }
+export interface ActivityPlacement {
+  candidate_id: string
+  day: number
+  stay_minutes: number
+}
+export interface RequirementsPreview {
+  proposed: RunCreate
+  changes: Array<{ field: string; current: unknown; proposed: unknown }>
+  intent_source: 'local_rules' | 'deepseek'
+  warnings: string[]
+  requires_user_application: boolean
+}
+export const previewRequirements = (message: string, current: RunCreate, allowModel = false) =>
+  request<RequirementsPreview>('/agent/requirements/preview', {
+    method: 'POST', body: JSON.stringify({ message, current, allow_model: allowModel, allow_external: allowModel }),
+  })
+export const forkAgentPlan = (run: AgentRun, requestId: string) =>
+  request<AgentRun>(`/agent/runs/${encodeURIComponent(run.id)}/revision`, {
+    method: 'POST', body: JSON.stringify({ client_request_id: requestId, expected_revision: run.revision }),
+  })
+export const refreshAgentRoutes = (run: AgentRun, authorized: boolean) =>
+  request<AgentRun>(`/agent/runs/${encodeURIComponent(run.id)}/routes/refresh`, {
+    method: 'POST', body: JSON.stringify({ expected_revision: run.revision, allow_external: authorized }),
+  })
 export const getAgentCapabilities = () => request<AgentCapabilities>('/agent/capabilities')
 export const sendCompanionMessage = (payload: {
   message: string

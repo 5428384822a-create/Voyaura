@@ -33,10 +33,10 @@ def test_real_migration_chain_reaches_single_head(tmp_path: Path, start: str | N
     migrate(database, "head")
     with sqlite3.connect(database) as db:
         tables = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
-        assert {"users", "city_memories", "media_assets", "agent_runs", "agent_artifacts", "trips"} <= tables
+        assert {"users", "city_memories", "media_assets", "agent_runs", "agent_artifacts", "trips", "trip_versions"} <= tables
         assert (
             db.execute("SELECT version_num FROM alembic_version").fetchone()[0]
-            == "0015_merge_itinerary_agent"
+            == "0016_trip_workflow"
         )
         assert db.execute("SELECT COUNT(*) FROM city_visits").fetchone()[0] == 0
         assert db.execute("SELECT COUNT(*) FROM city_memories").fetchone()[0] == 0
@@ -95,4 +95,26 @@ def test_historical_rows_survive_sqlite_batch_migrations(tmp_path: Path) -> None
         assert db.execute(
             "SELECT storage_key,upload_status,scan_status FROM media_assets"
         ).fetchone() == ("fixture/photo.jpg", "ready", "not_scanned")
+        assert not db.execute("PRAGMA foreign_key_check").fetchall()
+
+
+def test_existing_formal_trip_is_preserved_by_r1_migration(tmp_path: Path) -> None:
+    database = tmp_path / "legacy-trip.db"
+    migrate(database, "0015_merge_itinerary_agent")
+    with sqlite3.connect(database) as db:
+        db.execute("INSERT INTO users (id,username,display_name,role,is_test_user,created_at) VALUES (?,?,?,?,?,?)",
+                   ("1"*32, "legacy_fixture", "迁移测试", "traveler", 1, "2026-01-01"))
+        values = {"id":"2"*32, "user_id":"1"*32, "client_request_id":"3"*32,
+                  "request_fingerprint":"f"*64, "title":"历史行程不能丢失", "status":"draft",
+                  "destination_city_name":"广州市", "destination_city_adcode":"440100",
+                  "day_count":2, "timezone":"Asia/Shanghai", "party_type":"unspecified",
+                  "pace":"relaxed", "interests":"[]", "transport_modes":"[]",
+                  "dietary_constraints":"[]", "requirements_snapshot":"{}",
+                  "created_at":"2026-01-01", "updated_at":"2026-01-01"}
+        db.execute(f"INSERT INTO trips ({','.join(values)}) VALUES ({','.join('?' for _ in values)})", tuple(values.values()))
+    migrate(database, "head")
+    with sqlite3.connect(database) as db:
+        assert db.execute("SELECT title,revision,source_run_id,verification_status FROM trips").fetchone() == (
+            "历史行程不能丢失", 1, None, "unverified")
+        assert db.execute("SELECT COUNT(*) FROM trip_versions").fetchone()[0] == 0
         assert not db.execute("PRAGMA foreign_key_check").fetchall()

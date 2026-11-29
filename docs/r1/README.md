@@ -6,7 +6,8 @@
 2. [流程与状态](FLOWS_AND_STATES.md)：确认、版本、失败与恢复。
 3. [数据关系](DATA_MODEL.md)：run/artifact/trip/version与迁移。
 4. [接续状态](HANDOFF.md)：实现位置、验证结果和待办。
-5. [变更记录](CHANGELOG.md)：业务与接口变化。
+5. [接口与分工](INTERFACE_GUIDE.md)：具体输入输出、错误与前后端责任。
+6. [变更记录](CHANGELOG.md)：业务与接口变化。
 
 contracts/openapi.json来自实际FastAPI；生成/核对脚本与接口一起维护。前端适配web/src/api；后端api/app；测试api/tests与web/e2e。
 

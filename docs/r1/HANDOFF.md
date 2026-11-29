@@ -1,9 +1,31 @@
-# 当前接续状态
+# R1 当前接续状态
 
-已完成：独立R1分支和协作入口，R0分支/标签已推个人fork。R1功能尚在实现。
+基线r0.1.0-rc.2/3d81dec；工作分支codex/r1-trip-workflow。R0标签、分支和本机发行包保留。协作仓库为5428384822a-create/Voyaura，原Listen167仓库无写权限，main与服务器未改。
 
-代码：api/app/agent、routers/agent.py；Trip在models.py、schemas.py、routers/trips.py；前端AgentWorkspace、AccountHome、web/src/api；迁移api/alembic/versions。
+## 已实现
 
-待完成：需求提议、活动布局、正式Trip/版本事务、列表恢复；契约/集成/浏览器/PostgreSQL/真实地图分别验收并更新本文件。
+- 主工作台对话→需求比较→主动应用表单，不在生成阶段再次静默解释覆盖；1—4天/12候选限制。
+- 活动级日期、顺序、停留、移除和补回候选；未知路段不自动外呼；本次授权后补查交通。
+- 确认同事务生成Artifact、正式Trip和版本；列表/详情/历史、GET恢复、继续修订、并发409。
+- 共享API契约、功能/状态/数据/变更材料、隔离浏览器、PostgreSQL脚本和CI。
 
-环境：当前PATH无Docker/PostgreSQL；调查隔离验证方案。锁定依赖镜像403，正在恢复独立运行环境，不能跳过测试。模型/影像、线上部署未执行。
+## 代码位置
+
+- API：api/app/agent/workflow.py、trip_projection.py、service.py与routers/agent.py、trips.py。
+- 数据：models.py与agent/models.py；迁移0016_trip_workflow。
+- 页面：AgentWorkspace.vue、AccountHomeView.vue；复用ActivityEditor.vue、TripLibrary.vue；API适配web/src/api。
+- 契约：contracts/openapi.json、scripts/contracts.py；接口语义见INTERFACE_GUIDE。
+- 验收：api/tests/test_trip_workflow.py、test_migrations.py、web/e2e/trip-workflow.spec.ts及现有回归。
+
+## 实际验证状态
+
+已通过151项后端完整回归、48项PostgreSQL集成、93项前端测试、Ruff及契约核对。发行检查3项通过。完整浏览器复验与真实地图恢复链路还在候选收尾；失败记录保留，不提前标通过。
+
+PostgreSQL17.6为本机隔离测试，CI配置18；本机中文路径通过临时ASCII目录联接运行，测试日志/配置不提交。Provider替身不计入真实地图验收。首次真实跨天编辑触发23:30超时，保存被正确阻止，正在验证显式恢复。
+
+## 后端接续优先级
+
+1. 审查本轮事务/版本/迁移和OpenAPI，使用独立分支运行相同验收；不要在生产库直接试脚本。
+2. 核对实际服务器commit、配置、权限及数据库版本，安排生产迁移/备份/回退。
+3. 后续扩展日期开放/预约、全程预算、锁定、任务取消和Place/Visit/Event；详见R0全工程路线，均未冒充本轮成果。
+4. 模型和影像真实凭证、JS导航、真机、多人账号与媒体生产栈继续单列验收。

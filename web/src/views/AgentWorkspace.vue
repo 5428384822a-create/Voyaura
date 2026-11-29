@@ -41,6 +41,9 @@ import {
   listAgentRuns,
   previewAgentConfirmation,
   sendCompanionMessage,
+  previewRequirements,
+  forkAgentPlan,
+  refreshAgentRoutes,
 } from '../api/agent'
 import type {
   AgentCapabilities,
@@ -52,7 +55,11 @@ import type {
   RunCreate,
   SelectedPoi,
   UserCandidate,
+  ActivityPlacement,
+  RequirementsPreview,
 } from '../api/agent'
+import ActivityEditor from '../components/ActivityEditor.vue'
+import TripLibrary from '../components/TripLibrary.vue'
 import AgentRouteMap from '../components/AgentRouteMap.vue'
 import UiButton from '../components/UiButton.vue'
 import UiStatus from '../components/UiStatus.vue'
@@ -82,6 +89,7 @@ const emit = defineEmits<{
   routeTools: []
   memories: []
   dirtyChange: [dirty: boolean]
+  runCreated: [run: AgentRun]
 }>()
 const mode = ref<'plan' | 'story'>(props.initialKind ?? 'plan')
 const defaultCities = [
@@ -92,10 +100,12 @@ const defaultCities = [
   { code: '510100', name: '成都市' },
   { code: '350200', name: '厦门市' },
 ]
+const extraCities = ref<Array<{code:string;name:string}>>([])
 const cities = computed(() => [
   ...new globalThis.Map(
     [
       ...defaultCities,
+      ...extraCities.value,
       ...(props.archiveCities ?? []).map((city) => ({
         code: city.adcode,
         name: city.name_zh,
@@ -129,6 +139,18 @@ const allowMemory = ref(false)
 const chatMessage = ref('')
 const companionMessages = ref<CompanionMessage[]>([])
 const companionReply = ref<CompanionReply | null>(null)
+const requirementPreview = ref<RequirementsPreview | null>(null)
+const showTrips = ref(false)
+const tripLibraryVersion = ref(0)
+const editingActivities = ref(false)
+const routeRefreshConsent = ref(false)
+const pendingRevisionId = ref('')
+const requirementLabels: Record<string,string> = {goal:'旅行想法',city_adcode:'目的地编号',city_name:'目的地',start_date:'出发日期',days:'天数',daily_start:'每天开始',daily_end:'每天结束',budget_yuan:'预算上限',transport:'交通',pace:'节奏',interests:'兴趣',must_visit:'必去地点'}
+function requirementValue(value: unknown) {
+  if(value===null || value==='') return '未填写'
+  if(Array.isArray(value)) return value.join('、') || '未填写'
+  return ({walking:'步行',transit:'公交地铁',driving:'驾车',relaxed:'轻松',balanced:'适中'} as Record<string,string>)[String(value)] ?? String(value)
+}
 const companionBusy = ref(false)
 const companionError = ref('')
 const chatModel = ref(false)
@@ -191,6 +213,7 @@ const briefAnchor = ref<HTMLElement | null>(null)
 const confirmationAnchor = ref<HTMLElement | null>(null)
 const candidateDetails = ref<HTMLDetailsElement | null>(null)
 const travelChatInput = ref<HTMLTextAreaElement | null>(null)
+const chatDisclosure = ref<HTMLDetailsElement | null>(null)
 const editingBrief = ref(false)
 const resultTab = ref<'schedule' | 'map' | 'execution'>('schedule')
 const practiceBackup = ref<ReturnType<typeof captureBrief> | null>(null)
@@ -270,6 +293,7 @@ const unsavedChanges = computed(() => {
     (briefVisible && briefFingerprint() !== briefBaseline.value) ||
     storyEdited ||
     scheduleEdited ||
+    editingActivities.value ||
     (mode.value === 'plan' && (
       Boolean(chatMessage.value.trim() || guideName.value.trim() || guideExcerpt.value.trim() || guideUrl.value.trim()) ||
       guidesNeedApply.value
@@ -444,6 +468,7 @@ function scrollTo(element: HTMLElement | null) {
   })
 }
 function continueTravelChat() {
+  if(chatDisclosure.value)chatDisclosure.value.open=true
   scrollTo(travelChatInput.value)
   travelChatInput.value?.focus({ preventScroll: true })
 }
@@ -477,9 +502,53 @@ async function sendChat(message = chatMessage.value) {
 }
 async function applyCompanionPlan() {
   if (!companionReply.value?.planning_request) return
-  chatMessage.value = companionReply.value.planning_request
-  await submit(false, true)
+  companionBusy.value = true
+  companionError.value = ''
+  try {
+    requirementPreview.value = await previewRequirements(companionReply.value.planning_request,
+      {...buildRequest(), candidates:[], selected_pois:[], allow_model:false, allow_external:false},
+      Boolean(chatModel.value && capabilities.value?.chat_model_configured))
+  } catch(e) { companionError.value=e instanceof Error?e.message:'条件暂时无法整理，请在表单中核对。' }
+  finally { companionBusy.value=false }
 }
+async function applyRequirements() {
+  const proposal=requirementPreview.value?.proposed
+  if(!proposal)return
+  const cityChanged=proposal.city_adcode!==cityCode.value
+  if(!cities.value.some(city=>city.code===proposal.city_adcode))extraCities.value.push({code:proposal.city_adcode,name:proposal.city_name})
+  goal.value=proposal.goal;cityCode.value=proposal.city_adcode;startDate.value=proposal.start_date
+  days.value=proposal.days;dailyStart.value=proposal.daily_start;dailyEnd.value=proposal.daily_end
+  budget.value=proposal.budget_yuan??'';transport.value=proposal.transport;pace.value=proposal.pace
+  interests.value=proposal.interests.join('，');mustVisit.value=proposal.must_visit.join('，')
+  if(cityChanged){candidates.value=[];selectedPois.value=[];guideReferences.value=[]}
+  requirementPreview.value=null;companionReply.value=null
+  if(chatDisclosure.value)chatDisclosure.value.open=false
+  await openBrief()
+}
+async function applyActivities(activities: ActivityPlacement[]) {
+  if(!run.value||busy.value)return
+  busy.value=true;error.value='';clearConfirmation()
+  try {useRun(await editAgentDraft(run.value.id,{expected_revision:run.value.revision,activities}));editingActivities.value=false;await loadHistory()}
+  catch(e){reportError(e)}finally{busy.value=false}
+}
+function toggleActivities(){
+  editingActivities.value=!editingActivities.value
+  if(editingActivities.value){clearConfirmation();routeRefreshConsent.value=false}
+}
+async function continueSavedPlan() {
+  if(!run.value||busy.value)return
+  busy.value=true;error.value=''
+  pendingRevisionId.value ||= crypto.randomUUID()
+  try {const draft=await forkAgentPlan(run.value,pendingRevisionId.value);useRun(draft);restoreBrief(draft);pendingRevisionId.value='';await loadHistory();emit('runCreated',draft)}
+  catch(e){reportError(e)}finally{busy.value=false}
+}
+async function refreshTraffic() {
+  if(!run.value||busy.value||!routeRefreshConsent.value)return
+  busy.value=true;error.value='';clearConfirmation()
+  try{useRun(await refreshAgentRoutes(run.value,true));routeRefreshConsent.value=false;await loadHistory()}
+  catch(e){reportError(e)}finally{busy.value=false}
+}
+async function openSavedTrip(id:string){await restore(id);showTrips.value=false}
 async function openGuidePanel(placeName = '') {
   if (placeName) guideName.value = placeName
   await nextTick()
@@ -532,6 +601,8 @@ function checkLabel(value: string) {
   )
 }
 function restoreBrief(value: AgentRun) {
+  const restoredCode=String(value.request.city_adcode??'')
+  if(restoredCode&&!cities.value.some(city=>city.code===restoredCode))extraCities.value.push({code:restoredCode,name:String(value.request.city_name??restoredCode)})
   const q = value.request
   if (typeof q.goal === 'string') goal.value = q.goal
   if (typeof q.city_adcode === 'string') cityCode.value = q.city_adcode
@@ -652,7 +723,10 @@ function useRun(value: AgentRun) {
       unknowns: value.result?.unknowns ?? [],
     },
   }
+  if(run.value?.id!==value.id)pendingRevisionId.value=''
   run.value = value
+  editingActivities.value = false
+  routeRefreshConsent.value = false
   editTitle.value = value.title
   editStory.value = value.result.story_body ?? ''
   revisedEnd.value = String(value.request.daily_end ?? '18:00')
@@ -938,6 +1012,7 @@ async function submit(retry = false, fromChat = false) {
     useRun(created)
     pendingRequest.value = null
     await loadHistory()
+    if(created.kind==='plan')emit('runCreated',created)
   } catch (e) {
     reportError(e)
     if (payload.guide_references?.length && errorCode.value === 'VALIDATION_ERROR') {
@@ -1033,6 +1108,7 @@ async function previewSave() {
   }
 }
 async function save() {
+  if(editingActivities.value){error.value='请先应用或取消安排编辑，再核对保存。';return}
   if (!run.value || !confirmation.value) return
   busy.value = true
   error.value = ''
@@ -1041,6 +1117,7 @@ async function save() {
       await confirmAgentRun(run.value, confirmation.value, acknowledged.value),
     )
     await loadHistory()
+    tripLibraryVersion.value++
   } catch (e) {
     reportError(e)
   } finally {
@@ -1102,6 +1179,7 @@ function eventLabel(status: string) {
             </div>
           </div>
           <div class="workspace-header-actions">
+            <UiButton v-if="mode==='plan'" variant="secondary" :disabled="busy" :aria-expanded="showTrips" @click="showTrips=!showTrips">我的行程</UiButton>
             <UiButton variant="secondary"
               class="history-toggle secondary-action"
               type="button"
@@ -1115,15 +1193,14 @@ function eventLabel(status: string) {
             </UiButton>
           </div>
         </header>
-        <section
+        <TripLibrary v-if="showTrips" :key="tripLibraryVersion" @open-run="openSavedTrip" />
+        <details
           v-if="mode === 'plan' && !inputPractice && !resultPractice"
-          class="xiaoxi-travel-chat"
-          aria-labelledby="xiaoxi-travel-chat-title"
+          ref="chatDisclosure"
+          class="xiaoxi-travel-chat-disclosure"
         >
-          <div class="xiaoxi-travel-chat-heading">
-            <MessageCircle :size="20" />
-            <h2 id="xiaoxi-travel-chat-title">和小曦聊行程</h2>
-          </div>
+          <summary id="xiaoxi-travel-chat-title">和小曦聊行程</summary>
+          <section class="xiaoxi-travel-chat" aria-labelledby="xiaoxi-travel-chat-title">
           <ol v-if="displayedChat.length" class="xiaoxi-travel-messages" aria-label="旅行对话记录" aria-live="polite">
             <li v-for="(turn, index) in displayedChat" :key="index" :class="turn.role">
               <strong>{{ turn.role === 'user' ? '你' : '小曦' }}</strong>
@@ -1144,10 +1221,18 @@ function eventLabel(status: string) {
               @click="sendChat(choice.message)"
             >{{ choice.label }}</UiButton>
             <UiButton v-if="companionReply.planning_request" variant="secondary" :disabled="busy || companionBusy" @click="applyCompanionPlan">
-              {{ run ? '应用到行程' : '生成行程草案' }}
+              核对旅行条件
             </UiButton>
           </div>
           <p v-if="companionError" role="alert">{{ companionError }}</p>
+          <section v-if="requirementPreview" class="r1-requirement-preview" aria-label="核对旅行条件">
+            <h3>把这些想法，带入规划？</h3>
+            <p>{{requirementPreview.intent_source==='deepseek'?'模型提议':'本地条件识别'}} · 应用后可在表单继续修改，生成前不会查询地点或保存行程。</p>
+            <dl><template v-for="change in requirementPreview.changes.filter(c=>c.field!=='city_adcode')" :key="change.field"><dt>{{requirementLabels[change.field]??change.field}}</dt><dd>{{requirementValue(change.current)}} → {{requirementValue(change.proposed)}}</dd></template></dl>
+            <p v-for="warning in requirementPreview.warnings" :key="warning">{{warning}}</p>
+            <p v-if="run">这些条件用于一份新规划，当前已保存内容保持原样。</p>
+            <UiButton variant="primary" @click="applyRequirements">应用到规划表单</UiButton><UiButton variant="tertiary" @click="requirementPreview=null">保留当前条件</UiButton>
+          </section>
           <form class="xiaoxi-travel-chat-form" @submit.prevent="sendChat()">
             <label class="field">
               <span>想聊点什么？</span>
@@ -1174,6 +1259,7 @@ function eventLabel(status: string) {
             </div>
           </form>
         </section>
+        </details>
         <details
           v-if="mode === 'plan' && !inputPractice && !resultPractice"
           ref="guidePanel"
@@ -1222,12 +1308,6 @@ function eventLabel(status: string) {
         </section>
         <div v-if="mode === 'plan'" class="workflow-bar">
           <AgentWorkflowSteps :phase="taskPhase" />
-        </div>
-        <div v-if="practiceEnabled && mode === 'plan' && !inputPractice && !hasPlan" class="planner-practice-entry">
-          <UiButton variant="secondary" :disabled="busy" @click="loadPracticeBrief">
-            <Compass :size="16" />填入离线演练条件
-          </UiButton>
-          <span>用示例地点试排两天行程</span>
         </div>
         <section
           v-if="inputPractice || resultPractice"
@@ -1857,6 +1937,10 @@ function eventLabel(status: string) {
                   </div>
                 </fieldset>
               </form>
+              <div v-if="practiceEnabled && mode === 'plan' && !inputPractice && !hasPlan" class="planner-practice-entry">
+                <UiButton variant="secondary" :disabled="busy" @click="loadPracticeBrief"><Compass :size="16" />填入离线演练条件</UiButton>
+                <span>用示例地点试排两天行程</span>
+              </div>
             </div>
             <button
               v-if="mode === 'plan'"
@@ -2122,6 +2206,12 @@ function eventLabel(status: string) {
                         }}</strong
                         ><span>{{ day.stops.length }} 个地点</span>
                       </button>
+                    </div>
+                    <UiButton v-if="run.status!=='confirmed'" variant="secondary" :disabled="busy" @click="toggleActivities">{{editingActivities?'取消安排编辑':'编辑每日安排'}}</UiButton>
+                    <ActivityEditor v-if="editingActivities && run.status!=='confirmed'" :key="`${run.id}-${run.revision}`" :run="run" :busy="busy" @save="applyActivities" @close="editingActivities=false" />
+                    <div v-if="run.status!=='confirmed'" class="r1-route-refresh">
+                      <label class="consent"><input v-model="routeRefreshConsent" type="checkbox" :disabled="busy"><span>允许本次查询变更后的交通<small>只补查缺少的路段，发送地点坐标与交通方式，可能消耗地图额度。</small></span></label>
+                      <UiButton variant="secondary" :disabled="busy||editingActivities||!routeRefreshConsent" @click="refreshTraffic">查询缺失交通并检查</UiButton>
                     </div>
                     <div v-if="currentDay" class="day-heading">
                       <div>
@@ -2549,7 +2639,9 @@ function eventLabel(status: string) {
                       ? '演练草案已保存到当前档案。'
                       : `这段${run.kind === 'plan' ? '旅程' : '故事'}，已妥善收藏。`
                   }}</strong>
-                  <p>保存在你的私人档案，可从“最近任务”重新打开。</p>
+                  <p v-if="run.saved_trip_id">已保存为行程第{{run.saved_trip_revision}}版，可从“我的行程”重新打开。待核实条件仍保留。</p>
+                  <p v-else>保存在你的私人档案，可从“最近任务”重新打开。</p>
+                  <UiButton v-if="run.kind==='plan'" variant="secondary" :disabled="busy" @click="continueSavedPlan">继续修改行程</UiButton>
                 </div>
                 <ShieldCheck :size="20" />
               </div>
@@ -2629,6 +2721,7 @@ function eventLabel(status: string) {
                   type="button"
                   :disabled="
                     busy ||
+                    editingActivities ||
                     editingBrief ||
                     (run.kind === 'story' &&
                       (editTitle !== run.title ||
@@ -2681,6 +2774,11 @@ function eventLabel(status: string) {
     </div>
   </main>
 </template>
+
+<style scoped>
+.xiaoxi-travel-chat-disclosure{margin:8px 0;border:1px solid #d8ded0;border-radius:8px;background:#fffdf9}.composing-brief .xiaoxi-guide-references{margin:8px 0}.xiaoxi-travel-chat-disclosure>summary{padding:12px 16px;min-height:48px;font-size:16px;font-weight:600;cursor:pointer}.xiaoxi-travel-chat-disclosure>.xiaoxi-travel-chat{margin:0;border:0;border-top:1px solid #dfe3d7}.xiaoxi-travel-chat-disclosure>summary:focus-visible{outline:3px solid #a54023;outline-offset:3px}
+.r1-requirement-preview{padding:18px;margin:18px 0;background:#f1f4e9;border-left:3px solid #788c5b;border-radius:6px}.r1-requirement-preview h3{font-size:20px}.r1-requirement-preview p,.r1-requirement-preview dd,.r1-requirement-preview dt{font-size:15px;line-height:1.7}.r1-requirement-preview dl{display:grid;grid-template-columns:minmax(70px,100px) minmax(0,1fr);gap:8px}.r1-requirement-preview dd{margin:0;overflow-wrap:anywhere}.r1-requirement-preview dt{font-weight:600}.r1-route-refresh{margin:18px 0;padding:14px 0;border-bottom:1px solid #dfe3d7}.r1-route-refresh .consent{margin-bottom:12px}
+</style>
 
 <style scoped src="../styles/agent-workspace.css">
 

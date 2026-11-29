@@ -75,6 +75,8 @@ function connectedResponses() {
               tools: [],
               limits: {},
             }
+          : path.endsWith('/trips')
+            ? { items: [], total:0, limit:10, offset:0 }
           : path.endsWith('/agent/runs')
             ? { items: [] }
             : { available: false, styles: [] }

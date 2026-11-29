@@ -11,7 +11,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.agent.guide_stays import apply_stay_guides
-from app.agent.models import AgentRun, SavedArtifact
+from app.agent.models import AgentRun, SavedArtifact, TripVersion
 from app.agent.planner import (
     assemble_days,
     flexible_sightseeing,
@@ -183,6 +183,8 @@ def recover_run(db: Session, run: AgentRun) -> None:
 
 def out(db: Session, run: AgentRun) -> RunOut:
     saved = db.scalar(select(SavedArtifact.id).where(SavedArtifact.run_id == run.id))
+    version = db.scalar(select(TripVersion).where(TripVersion.run_id == run.id))
+    context = run.request_snapshot.get("trip_context", {})
     return RunOut(
         id=run.id,
         kind=run.kind,
@@ -195,6 +197,10 @@ def out(db: Session, run: AgentRun) -> RunOut:
         created_at=run.created_at,
         updated_at=run.updated_at,
         saved_artifact_id=saved,
+        saved_trip_id=version.trip_id if version else None,
+        saved_trip_revision=version.revision if version else None,
+        base_trip_id=context.get("trip_id"),
+        base_trip_revision=context.get("revision"),
     )
 
 
@@ -205,7 +211,21 @@ def build_plan(request: dict, candidates: list[dict], evidence_legs: list[dict])
         and (c["source"] != "amap" or not SUPPORT_FACILITY.search(c["name"]))
     ]
     active, unmatched_guides = apply_stay_guides(request, active)
-    groups = groups_for_plan(request, active)
+    layout = request.get("activity_layout")
+    if layout:
+        by_id = {candidate["id"]: candidate for candidate in active}
+        groups = [[] for _ in range(request["days"])]
+        for placement in layout:
+            candidate = by_id.get(placement["candidate_id"])
+            if candidate is not None:
+                candidate = dict(candidate)
+                if candidate["stay_minutes"] != placement["stay_minutes"]:
+                    candidate.update(stay_minutes=placement["stay_minutes"], stay_source="user_provided")
+                by_id[candidate["id"]] = candidate
+                groups[placement["day"] - 1].append(candidate)
+        active = list(by_id.values())
+    else:
+        groups = groups_for_plan(request, active)
     days = assemble_days(request, groups, evidence_legs)
     validation = validate_plan(request, active, days)
     warnings = ["本版为城市日间活动草案；不包含机票、酒店、餐饮、预约与返程，不提供全局最优保证。"]
@@ -575,7 +595,7 @@ def edit_run(db: Session, actor: User, run_id: uuid.UUID, edit: DraftEdit) -> Ag
         raise AppError("AGENT_REVISION_CONFLICT", "草稿已被修改，请刷新。", status_code=409)
     request, result = copy.deepcopy(run.request_snapshot), copy.deepcopy(run.result_snapshot)
     if run.kind == "story":
-        if edit.excluded_candidate_ids is not None or edit.daily_end is not None or edit.guide_references is not None:
+        if edit.excluded_candidate_ids is not None or edit.daily_end is not None or edit.guide_references is not None or edit.activities is not None:
             raise AppError("AGENT_WRONG_EDIT_KIND", "故事仅支持标题与正文编辑。", status_code=422)
         if not result.get("source_memories"):
             raise AppError(
@@ -589,11 +609,26 @@ def edit_run(db: Session, actor: User, run_id: uuid.UUID, edit: DraftEdit) -> Ag
     else:
         if edit.story_body is not None:
             raise AppError("AGENT_WRONG_EDIT_KIND", "行程不接收故事正文。", status_code=422)
+        if edit.activities is not None:
+            by_id = {c["id"]: c for c in result.get("candidates", [])}
+            placements = [item.model_dump() for item in edit.activities]
+            ids = [item["candidate_id"] for item in placements]
+            if len(ids) != len(set(ids)) or not set(ids).issubset(by_id):
+                raise AppError("AGENT_INVALID_LAYOUT", "地点须来自当前候选且不能重复。", status_code=422)
+            if any(item["day"] > request["days"] for item in placements):
+                raise AppError("AGENT_INVALID_LAYOUT", "日期超出本次旅行范围。", status_code=422)
+            if any(c["must_visit"] and c["id"] not in ids for c in by_id.values()):
+                raise AppError("AGENT_REQUIRED_PLACE", "必去地点需保留，可调整日期和顺序。", status_code=422)
+            request["activity_layout"] = placements
+            request["excluded_candidate_ids"] = [key for key in by_id if key not in ids]
         if edit.excluded_candidate_ids is not None:
             valid_ids = {c["id"] for c in result.get("candidates", [])}
             if not set(edit.excluded_candidate_ids).issubset(valid_ids):
                 raise AppError("AGENT_CANDIDATE_NOT_FOUND", "排除列表含未知候选。", status_code=422)
             request["excluded_candidate_ids"] = edit.excluded_candidate_ids
+            if request.get("activity_layout"):
+                request["activity_layout"] = [item for item in request["activity_layout"]
+                                              if item["candidate_id"] not in edit.excluded_candidate_ids]
         if edit.daily_end is not None:
             if edit.daily_end <= request["daily_start"]:
                 raise AppError(
@@ -767,6 +802,10 @@ def confirm_run(db: Session, actor: User, run: AgentRun, payload: ConfirmRequest
         else None,
     )
     db.add(artifact)
+    if run.kind == "plan":
+        from app.agent.trip_projection import save_trip_version
+        db.flush()
+        save_trip_version(db, actor, run, artifact)
     db.commit()
     db.refresh(run)
     return run

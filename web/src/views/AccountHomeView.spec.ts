@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import AccountHomeView from './AccountHomeView.vue'
 import type { AgentRun } from '../api/agent'
 import type { MapOverview } from '../types'
+import { getTrips } from '../api/trips'
 enableAutoUnmount(afterEach)
 const { getAgentCapabilities, getImageStyles, listAgentRuns } = vi.hoisted(
   () => ({
@@ -13,6 +14,7 @@ const { getAgentCapabilities, getImageStyles, listAgentRuns } = vi.hoisted(
 )
 vi.mock('../api/agent', () => ({ getAgentCapabilities, listAgentRuns }))
 vi.mock('../api/client', () => ({ getImageStyles }))
+vi.mock('../api/trips', () => ({getTrips:vi.fn(),getTrip:vi.fn(),getTripVersions:vi.fn()}))
 const overview: MapOverview = {
   username: 'explicit-unit-owner',
   map_center: [104, 35],
@@ -36,6 +38,7 @@ const task: AgentRun = {
 }
 beforeEach(() => {
   vi.resetAllMocks()
+  vi.mocked(getTrips).mockResolvedValue({items:[],total:0,limit:10,offset:0})
   getAgentCapabilities.mockResolvedValue({
     amap_configured: false,
     model_configured: false,

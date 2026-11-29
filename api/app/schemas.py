@@ -433,6 +433,9 @@ class TripSummaryOut(BaseModel):
     total_budget_yuan: Decimal | None
     created_at: datetime
     updated_at: datetime
+    revision: int = 1
+    source_run_id: uuid.UUID | None = None
+    verification_status: str = "unverified"
 
 
 class TripDetailOut(TripSummaryOut):

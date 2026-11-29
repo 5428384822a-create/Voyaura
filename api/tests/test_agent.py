@@ -1,6 +1,7 @@
 """Real workflow/database tests. Explicit provider stubs are not online AMap evidence."""
 
 import copy
+import os
 import uuid
 from collections.abc import Generator
 from concurrent.futures import ThreadPoolExecutor
@@ -10,7 +11,7 @@ from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine, func, select
+from sqlalchemy import create_engine, event, func, select, text
 from sqlalchemy.orm import sessionmaker
 
 from app.agent.guide_stays import parse_visit_duration
@@ -84,10 +85,27 @@ class Context:
 
 @pytest.fixture
 def ctx(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Generator[Context, None, None]:
-    engine = create_engine(
-        f"sqlite:///{(tmp_path / 'agent-tests.db').as_posix()}",
-        connect_args={"check_same_thread": False},
-    )
+    postgres_url = os.environ.get("VOYAURA_TEST_POSTGRES_URL")
+    schema = "r1test_" + uuid.uuid4().hex
+    if postgres_url:
+        from sqlalchemy.engine import make_url
+        parsed = make_url(postgres_url)
+        if parsed.host not in {"127.0.0.1", "localhost"} or parsed.database != "voyaura_r1_test":
+            raise RuntimeError("PostgreSQL tests require the dedicated local voyaura_r1_test database.")
+        base_engine = create_engine(postgres_url)
+        with base_engine.begin() as connection:
+            connection.execute(text(f'CREATE SCHEMA "{schema}"'))
+        engine = base_engine.execution_options(schema_translate_map={None: schema})
+    else:
+        base_engine = None
+        engine = create_engine(
+            f"sqlite:///{(tmp_path / 'agent-tests.db').as_posix()}",
+            connect_args={"check_same_thread": False},
+        )
+    if not postgres_url:
+        @event.listens_for(engine, "connect")
+        def foreign_keys(connection, record):
+            connection.execute("PRAGMA foreign_keys=ON")
     Base.metadata.create_all(engine)
     sessions = sessionmaker(bind=engine, expire_on_commit=False)
     with sessions.begin() as db:
@@ -124,6 +142,10 @@ def ctx(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Generator[Context, N
         app.dependency_overrides.clear()
         app.dependency_overrides.update(previous)
         engine.dispose()
+        if base_engine is not None:
+            with base_engine.begin() as connection:
+                connection.execute(text(f'DROP SCHEMA "{schema}" CASCADE'))
+            base_engine.dispose()
 
 
 def plan_payload(**updates):

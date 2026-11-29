@@ -757,6 +757,9 @@ export interface ItineraryEvidence {
 }
 
 export interface TripSummary {
+  revision?: number
+  source_run_id?: string | null
+  verification_status?: string
   id: string
   username: string
   title: string

@@ -1422,6 +1422,7 @@ async function confirmMediaUpload() {
       @memories="selectView('memories')"
       @connect="connectionOpen = true"
       @route-tools="openRouteTools"
+      @run-created="router.replace({path: activeView==='memories'?viewPaths.memories:viewPaths.journeys,query:{run:$event.id,...($event.kind==='story'?{compose:'story'}:{})}})"
     />
     <ImageStudioView
       v-else-if="activeView === 'studio'"
@@ -1438,6 +1439,7 @@ async function confirmMediaUpload() {
       @refresh="loadOverview"
       @select="selectView"
       @open-run="openRecentRun"
+      @open-run-id="router.push({path:viewPaths.journeys,query:{run:$event}})"
     />
     <EmptyView v-else :view="activeView" @back="activeView = 'map'" />
 
