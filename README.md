@@ -8,10 +8,10 @@
 
 ## 运行
 
-推荐Python3.12、Node24 LTS。当前Windows本机使用Python3.12.8/Node25.8.1；部分开发依赖有engine提示。首次安装：
+推荐Python3.12、Node24 LTS。当前Windows本机使用Python3.12.8/Node25.8.1；GitHub Node24构建已通过，部分本机开发依赖有engine提示。首次安装（使用uv；已将python指向3.12时也可直接运行安装脚本）：
 
 ```powershell
-python scripts/install.py --dependencies-only
+uv run --no-project --python 3.12 python scripts/install.py --dependencies-only
 api/.venv/Scripts/python.exe scripts/release.py prepare --release r1.0.0-rc.1
 npm --prefix web run build
 api/.venv/Scripts/python.exe scripts/r1_runtime.py start
@@ -53,3 +53,5 @@ PostgreSQL测试使用专用localhost数据库voyaura_r1_test，禁止指定生�
 活动支持日期、顺序、停留、移除和补回已有候选；不是任意文本虚构新地点。改动引入的缺失交通如实标未知，需本次授权补查。已存版本不可变，修订草案不修改正式行程，确认后同事务更新；冲突409不覆盖新版本。
 
 多人账号、真实模型/影像、真机定位和线上生产栈单独验收。城市接驳工具原有更大范围的模型研究预览，不代表核心4天求解已经扩大。
+
+Linux图片标题渲染需安装fonts-noto-cjk，或设置VOYAURA_IMAGE_CAPTION_FONT_PATH。CI与API容器已声明依赖；本机未执行Docker镜像构建。完整验收见docs/r1/VALIDATION.md。

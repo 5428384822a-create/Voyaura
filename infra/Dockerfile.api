@@ -5,6 +5,11 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1
 WORKDIR /app
 
+# Chinese captions require actual CJK glyphs in API and derived worker images.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends fonts-noto-cjk \
+    && rm -rf /var/lib/apt/lists/*
+
 COPY api/requirements-dev.lock ./
 RUN python -m pip install --no-cache-dir --require-hashes -r requirements-dev.lock
 

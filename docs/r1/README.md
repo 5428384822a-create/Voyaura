@@ -11,4 +11,4 @@
 
 contracts/openapi.json来自实际FastAPI；生成/核对脚本与接口一起维护。前端适配web/src/api；后端api/app；测试api/tests与web/e2e。
 
-当前准备提交尚未完成R1。完成事实以HANDOFF/PROGRESS为准。R0结果见[验收摘要](../r0/FINAL_ACCEPTANCE.md)。协作见根CONTRIBUTING，运行见README。
+R1本地核心闭环已验收，线上尚未部署。实际结果见[验收说明](VALIDATION.md)，共享环境状态以当前提交GitHub Actions为准。R0结果见[验收摘要](../r0/FINAL_ACCEPTANCE.md)。协作见根CONTRIBUTING，运行见README。
