@@ -20,6 +20,8 @@ api/.venv/Scripts/python.exe scripts/r2_runtime.py start
 
 release prepare要求干净源码；开发中如需预览可用`--allow-dirty`明确记录开发状态，不能将其打包成干净发行版。Linux使用`api/.venv/bin/python`，venv创建用`python3.12 -m venv api/.venv`。首次安装需要访问包仓库，发行包不夹带本机虚拟环境/node_modules。
 
+如使用已打好的发行包，包内已有前端生产构建和版本文件；安装两端依赖后直接执行local_setup及r2_runtime即可，不需要Git元数据，也不要再次运行release prepare。上面的prepare/build步骤用于Git源码克隆。
+
 初始化只生成本机私有配置、随机访问令牌及空SQLite数据库，执行Alembic到0017并录入城市目录。不会填充旅行记录。令牌位置：`source/.local/access-token.txt`；复制到页面私人档案连接输入框，不发给协作者、不放在URL。
 
 源码根有启动/停止_R2.cmd；桌面R2目录也提供同名入口。日志位于`.local/r2-logs`，仅停止已登记且进程身份匹配的本实例，不按端口批量杀进程。
