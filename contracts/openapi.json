@@ -1136,6 +1136,11 @@
       },
       "ImageJobCreateDraft": {
         "properties": {
+          "allow_source_processing": {
+            "default": false,
+            "title": "Allow Source Processing",
+            "type": "boolean"
+          },
           "caption_font_style": {
             "default": "sans",
             "enum": [
@@ -1355,7 +1360,8 @@
               "queued",
               "running",
               "succeeded",
-              "failed"
+              "failed",
+              "unknown"
             ],
             "title": "Status",
             "type": "string"
@@ -1584,6 +1590,11 @@
             "title": "Created At",
             "type": "string"
           },
+          "deletion_pending": {
+            "default": false,
+            "title": "Deletion Pending",
+            "type": "boolean"
+          },
           "download_url": {
             "anyOf": [
               {
@@ -1676,6 +1687,17 @@
             ],
             "title": "Output Mime Type"
           },
+          "output_sha256": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Output Sha256"
+          },
           "output_url": {
             "anyOf": [
               {
@@ -1742,6 +1764,11 @@
             "title": "Source Filename",
             "type": "string"
           },
+          "source_snapshot": {
+            "additionalProperties": true,
+            "title": "Source Snapshot",
+            "type": "object"
+          },
           "source_thumbnail_url": {
             "anyOf": [
               {
@@ -1769,7 +1796,8 @@
               "queued",
               "running",
               "succeeded",
-              "failed"
+              "failed",
+              "unknown"
             ],
             "title": "Status",
             "type": "string"
@@ -1930,6 +1958,19 @@
           "provider_available"
         ],
         "title": "ImageJobPreviewOut",
+        "type": "object"
+      },
+      "ImageJobReconcileDraft": {
+        "properties": {
+          "username": {
+            "default": "AuroraRovella",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Username",
+            "type": "string"
+          }
+        },
+        "title": "ImageJobReconcileDraft",
         "type": "object"
       },
       "ImageStyleCatalogOut": {
@@ -2900,6 +2941,17 @@
       },
       "MediaAssetOut": {
         "properties": {
+          "content_sha256": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Content Sha256"
+          },
           "content_url": {
             "anyOf": [
               {
@@ -2915,6 +2967,11 @@
             "format": "date-time",
             "title": "Created At",
             "type": "string"
+          },
+          "deletion_pending": {
+            "default": false,
+            "title": "Deletion Pending",
+            "type": "boolean"
           },
           "duration_seconds": {
             "anyOf": [
@@ -2964,8 +3021,18 @@
             "title": "Mime Type",
             "type": "string"
           },
+          "original_cleanup_status": {
+            "default": "not_applicable",
+            "title": "Original Cleanup Status",
+            "type": "string"
+          },
           "original_filename": {
             "title": "Original Filename",
+            "type": "string"
+          },
+          "retention_policy": {
+            "default": "legacy_processed",
+            "title": "Retention Policy",
             "type": "string"
           },
           "scan_status": {
@@ -2976,6 +3043,17 @@
             ],
             "title": "Scan Status",
             "type": "string"
+          },
+          "source_sha256": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Sha256"
           },
           "thumbnail_height": {
             "anyOf": [
@@ -3121,10 +3199,31 @@
             "title": "City Name",
             "type": "string"
           },
+          "cleanup_status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cleanup Status"
+          },
           "confirmation_notice": {
-            "default": "确认后将永久删除原文件、预览图和媒体记录，此操作无法撤销。",
+            "default": "确认后永久删除本媒体的暂存、隐私副本、预览及关联生成作品。已保存的文字故事保留独立副本。此操作无法撤销。",
             "title": "Confirmation Notice",
             "type": "string"
+          },
+          "deletion_pending": {
+            "default": false,
+            "title": "Deletion Pending",
+            "type": "boolean"
+          },
+          "generated_count": {
+            "default": 0,
+            "title": "Generated Count",
+            "type": "integer"
           },
           "kind": {
             "enum": [
@@ -3278,6 +3377,11 @@
             "title": "Created At",
             "type": "string"
           },
+          "deletion_pending": {
+            "default": false,
+            "title": "Deletion Pending",
+            "type": "boolean"
+          },
           "expired": {
             "default": false,
             "title": "Expired",
@@ -3359,7 +3463,8 @@
             "enum": [
               "pending",
               "processing",
-              "failed"
+              "failed",
+              "ready"
             ],
             "title": "Upload Status",
             "type": "string"
@@ -3542,7 +3647,7 @@
             "type": "integer"
           },
           "confirmation_notice": {
-            "default": "确认后文件将上传到私有对象存储，并在安全扫描后生成预览；照片会移除 EXIF 元数据。",
+            "default": "确认后上传至私有存储；安全扫描后保留去元数据的隐私副本及预览，删除原始上传暂存。不自动发送给模型。",
             "title": "Confirmation Notice",
             "type": "string"
           },
@@ -4197,6 +4302,62 @@
           "offset"
         ],
         "title": "RecordList",
+        "type": "object"
+      },
+      "RecordMediaOut": {
+        "properties": {
+          "city_adcode": {
+            "title": "City Adcode",
+            "type": "string"
+          },
+          "city_name": {
+            "title": "City Name",
+            "type": "string"
+          },
+          "media": {
+            "items": {
+              "$ref": "#/components/schemas/MediaAssetOut"
+            },
+            "title": "Media",
+            "type": "array"
+          },
+          "record_id": {
+            "format": "uuid",
+            "title": "Record Id",
+            "type": "string"
+          },
+          "record_revision": {
+            "title": "Record Revision",
+            "type": "integer"
+          },
+          "record_title": {
+            "title": "Record Title",
+            "type": "string"
+          },
+          "tasks": {
+            "items": {
+              "$ref": "#/components/schemas/MediaTaskOut"
+            },
+            "title": "Tasks",
+            "type": "array"
+          },
+          "trip_id": {
+            "format": "uuid",
+            "title": "Trip Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "trip_id",
+          "record_id",
+          "record_revision",
+          "city_adcode",
+          "city_name",
+          "record_title",
+          "media",
+          "tasks"
+        ],
+        "title": "RecordMediaOut",
         "type": "object"
       },
       "RecordOut": {
@@ -9416,6 +9577,64 @@
         ]
       }
     },
+    "/api/v1/image-jobs/{job_id}/reconcile": {
+      "post": {
+        "operationId": "reconcile_image_job_api_v1_image_jobs__job_id__reconcile_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Job Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImageJobReconcileDraft"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImageJobOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Reconcile Image Job",
+        "tags": [
+          "image-generation"
+        ]
+      }
+    },
     "/api/v1/image-styles": {
       "get": {
         "operationId": "list_image_styles_api_v1_image_styles_get",
@@ -10109,6 +10328,64 @@
         "summary": "Get Record",
         "tags": [
           "trip-records"
+        ]
+      }
+    },
+    "/api/v1/trips/{trip_id}/records/{record_id}/media": {
+      "get": {
+        "operationId": "get_record_media_api_v1_trips__trip_id__records__record_id__media_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "trip_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Trip Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "record_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Record Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecordMediaOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Record Media",
+        "tags": [
+          "record-media"
         ]
       }
     },

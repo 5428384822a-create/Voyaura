@@ -66,6 +66,8 @@ def get_map_overview(
         .where(
             CityMemory.user_id == user.id,
             MediaAsset.upload_status == "ready",
+            MediaAsset.scan_status == "clean",
+            MediaAsset.deletion_pending.is_(False),
         )
     ).all()
     memory_total = len(memory_rows)

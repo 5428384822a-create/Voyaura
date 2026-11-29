@@ -95,12 +95,14 @@ const {
   setImageJobFavorite,
   previewImageJobDelete,
   confirmImageJobDelete,
+  reconcileImageJob,
 } = vi.hoisted(() => ({
   getImageJobs: vi.fn(),
   getImageStyles: vi.fn(),
   setImageJobFavorite: vi.fn(),
   previewImageJobDelete: vi.fn(),
   confirmImageJobDelete: vi.fn(),
+  reconcileImageJob: vi.fn(),
 }))
 
 vi.mock('../api', () => ({
@@ -110,6 +112,7 @@ vi.mock('../api', () => ({
   setImageJobFavorite,
   previewImageJobDelete,
   confirmImageJobDelete,
+  reconcileImageJob,
 }))
 
 describe('ImageStudioView', () => {
@@ -118,6 +121,23 @@ describe('ImageStudioView', () => {
     getImageJobs.mockResolvedValue({ items: [job] })
     getImageStyles.mockResolvedValue(catalog)
     setImageJobFavorite.mockResolvedValue({ ...job, is_favorite: true })
+  })
+
+  it('未知结果通过查询原任务恢复，不自动创建新作品', async () => {
+    const pending = { ...job, status: 'unknown', output_url: null, failure_message: '结果待核对' }
+    getImageJobs.mockResolvedValueOnce({ items: [pending] })
+    getImageJobs.mockResolvedValueOnce({ items: [job] })
+    reconcileImageJob.mockResolvedValue({ ...pending, status: 'running' })
+    const wrapper = mount(ImageStudioView)
+    await flushPromises()
+    expect(wrapper.text()).toContain('结果待核对')
+    expect(wrapper.find('.image-compare-slider').exists()).toBe(false)
+    const query = wrapper.findAll('button').find(button => button.text() === '查询执行结果')!
+    await query.trigger('click')
+    await flushPromises()
+    expect(reconcileImageJob).toHaveBeenCalledWith(job.id)
+    expect(wrapper.find('.image-compare-slider').exists()).toBe(true)
+    wrapper.unmount()
   })
 
   it('未连接服务时明确说明，参考摄影不冒充个人作品，选照片跳回记忆', async () => {

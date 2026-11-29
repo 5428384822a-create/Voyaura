@@ -240,7 +240,8 @@ def get_image_provider() -> ImageProvider:
             details={"provider": info.provider, "missing_settings": list(info.missing_settings)},
         )
     if info.provider == "comfyui":
-        return ComfyUIImageProvider()
+        from app.integrations.comfy_tasks import ReliableComfyProvider
+        return ReliableComfyProvider()
     raise AppError(
         "IMAGE_PROVIDER_UNSUPPORTED",
         "配置的图片生成 Provider 不受支持。",

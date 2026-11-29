@@ -1,18 +1,28 @@
 import hashlib
 import json
 import uuid
-from datetime import UTC, datetime, timedelta
-from typing import Annotated, Literal, cast
+from datetime import UTC, datetime
+from typing import Annotated
 
 from fastapi import APIRouter, Depends, Path, Query
 from sqlalchemy import select
-from sqlalchemy.orm import Session, selectinload
+from sqlalchemy.orm import Session, selectinload, sessionmaker
 
 from app.auth import require_actor_username
 from app.database import get_db
 from app.errors import AppError
 from app.integrations.media_storage import MediaStorage, get_media_storage
-from app.models import City, CityMemory, CityVisit, ImageGenerationJob, MemoryMutation, User, utcnow
+from app.media_lifecycle import add_cleanup, finish_cleanup, retain_upload_expiry_cleanup
+from app.models import (
+    City,
+    CityMemory,
+    CityVisit,
+    ImageGenerationJob,
+    MemoryMutation,
+    ObjectCleanup,
+    User,
+    utcnow,
+)
 from app.schemas import (
     CityMemoryConfirmOut,
     CityMemoryDeleteConfirmOut,
@@ -25,7 +35,6 @@ from app.schemas import (
     CityMemoryStatsOut,
     CityMemoryUpdateConfirmOut,
     CityMemoryUpdatePreviewOut,
-    MediaAssetOut,
     VisitedCityOut,
 )
 
@@ -65,6 +74,11 @@ def require_visited_city(
     return user, city, visit
 
 
+def _asset_out(asset, storage):
+    from app.routers.media_uploads import media_out
+    return media_out(asset, storage)
+
+
 def memory_out(memory: CityMemory, storage: MediaStorage | None = None) -> CityMemoryItemOut:
     return CityMemoryItemOut(
         id=memory.id,
@@ -76,39 +90,8 @@ def memory_out(memory: CityMemory, storage: MediaStorage | None = None) -> CityM
         time_precision=memory.time_precision,
         revision=memory.revision,
         visibility=memory.visibility,
-        media=[
-            MediaAssetOut(
-                id=asset.id,
-                kind=asset.kind,
-                original_filename=asset.original_filename,
-                mime_type=asset.mime_type,
-                width=asset.width,
-                height=asset.height,
-                duration_seconds=asset.duration_seconds,
-                visibility=asset.visibility,
-                upload_status="ready",
-                exif_status=asset.exif_status,
-                scan_status=cast(Literal["clean", "not_scanned"], asset.scan_status),
-                thumbnail_url=(
-                    storage.presigned_get(
-                        asset.thumbnail_key,
-                        timedelta(minutes=15),
-                    )
-                    if storage is not None and asset.thumbnail_key
-                    else None
-                ),
-                content_url=(
-                    storage.presigned_get(asset.storage_key, timedelta(minutes=15))
-                    if storage is not None
-                    else None
-                ),
-                thumbnail_width=asset.thumbnail_width,
-                thumbnail_height=asset.thumbnail_height,
-                created_at=asset.created_at,
-            )
-            for asset in memory.media_assets
-            if asset.upload_status == "ready"
-        ],
+        media=[_asset_out(asset, storage) for asset in memory.media_assets
+               if asset.upload_status == "ready" and asset.scan_status == "clean" and not asset.deletion_pending],
     )
 
 
@@ -140,6 +123,7 @@ def require_memory(
     user: User,
     city: City,
     memory_id: uuid.UUID,
+    allow_deleting: bool = False,
 ) -> CityMemory:
     memory = db.scalar(
         select(CityMemory)
@@ -157,6 +141,8 @@ def require_memory(
             status_code=404,
             details={"memory_id": str(memory_id), "adcode": city.adcode},
         )
+    if not allow_deleting and db.scalar(select(ObjectCleanup.id).where(ObjectCleanup.kind == "memory", ObjectCleanup.target_id == memory_id, ObjectCleanup.status != "succeeded")):
+        raise AppError("MEMORY_DELETE_PENDING", "记忆正在删除，请先重试核对删除结果。", status_code=409, retryable=True)
     return memory
 
 
@@ -449,7 +435,7 @@ def confirm_memory_delete(
             city_adcode=city.adcode,
         )
 
-    memory = require_memory(db, user=user, city=city, memory_id=memory_id)
+    memory = require_memory(db, user=user, city=city, memory_id=memory_id, allow_deleting=True)
     if memory.trip_id is not None:
         raise AppError("USE_TRIP_RECORD", "请在这次旅行的记忆页面预览并确认删除。", status_code=409)
     response = CityMemoryDeleteConfirmOut(
@@ -458,28 +444,25 @@ def confirm_memory_delete(
         memory_id=memory.id,
         city_adcode=city.adcode,
     )
-    db.add(
-        MemoryMutation(
-            user_id=user.id,
-            city_id=city.id,
-            target_memory_id=memory.id,
-            client_request_id=payload.client_request_id,
-            operation="delete",
-            payload_hash=payload_hash,
-            response_snapshot=response.model_dump(mode="json"),
-        )
-    )
-    generated_jobs = db.scalars(
-        select(ImageGenerationJob).where(ImageGenerationJob.memory_id == memory.id)
-    ).all()
-    for generated_job in generated_jobs:
-        if generated_job.output_storage_key:
-            storage.remove(generated_job.output_storage_key)
-        db.delete(generated_job)
+    generated_jobs = db.scalars(select(ImageGenerationJob).where(ImageGenerationJob.memory_id == memory.id).with_for_update()).all()
+    if any(job.status in {"running", "unknown"} or job.work_token for job in generated_jobs) or any(asset.upload_status == "processing" for asset in memory.media_assets):
+        raise AppError("MEMORY_MEDIA_ACTIVE", "媒体或创作仍在执行，请完成或核对结果后再删除记忆。", status_code=409)
+    keys, provider_files = [], []
     for asset in memory.media_assets:
-        if asset.thumbnail_key:
-            storage.remove(asset.thumbnail_key)
-        storage.remove(asset.storage_key)
-    db.delete(memory)
+        asset.deletion_pending = True
+        keys.extend([asset.upload_storage_key, asset.storage_key, asset.thumbnail_key])
+        retain_upload_expiry_cleanup(db, asset, user.id)
+    for job in generated_jobs:
+        job.deletion_pending = True
+        keys.append(job.output_storage_key)
+        provider_files.extend((job.provider_metadata or {}).get("provider_files", []))
+    cleanup = add_cleanup(db, user_id=user.id, kind="memory", target_id=memory.id, keys=keys,
+                          provider_files=provider_files, city_id=str(city.id), adcode=city.adcode, payload_hash=payload_hash,
+                          provider_jobs=[job.provider_job_id for job in generated_jobs if job.provider == "comfyui" and job.provider_job_id and (job.provider_metadata or {}).get("workflow_sha256")])
+    if not cleanup.client_request_id:
+        cleanup.client_request_id = payload.client_request_id
+    cleanup_id = cleanup.id
     db.commit()
+    if finish_cleanup(cleanup_id, storage=storage, session_factory=sessionmaker(bind=db.get_bind()), retry=True) != "succeeded":
+        raise AppError("MEMORY_DELETE_PENDING", "记忆中的文件尚未全部删除，可再次重试。", status_code=503, retryable=True)
     return response

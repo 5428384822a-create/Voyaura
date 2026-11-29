@@ -63,6 +63,7 @@ const dateFormatter = new Intl.DateTimeFormat('zh-CN', {
         <strong>{{ error.message }}</strong>
         <code>{{ error.code }}</code>
         <small v-if="error.requestId">请求编号：{{ error.requestId }}</small>
+        <UiButton v-if="error.retryable && error.code === 'MEMORY_DELETE_PENDING'" variant="destructive" @click="emit('confirm')">重试删除</UiButton>
         <button type="button" class="secondary" @click="emit('cancel')">关闭</button>
       </div>
     </section>

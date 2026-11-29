@@ -1,6 +1,7 @@
 from fastapi import Depends, FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 
+from app import record_media
 from app.auth import get_actor
 from app.auth import router as auth_router
 from app.config import settings
@@ -61,6 +62,7 @@ app.include_router(city_memories.router, prefix="/api/v1", dependencies=[Depends
 app.include_router(media_uploads.router, prefix="/api/v1", dependencies=[Depends(get_actor)])
 app.include_router(image_generation.router, prefix="/api/v1", dependencies=[Depends(get_actor)])
 app.include_router(trips.router, prefix="/api/v1", dependencies=[Depends(get_actor)])
+app.include_router(record_media.router, prefix="/api/v1", dependencies=[Depends(get_actor)])
 app.include_router(trip_records.router, prefix="/api/v1", dependencies=[Depends(get_actor)])
 app.include_router(trip_stories.router, prefix="/api/v1", dependencies=[Depends(get_actor)])
 app.include_router(xiaoxi_planning.router, prefix="/api/v1", dependencies=[Depends(get_actor)])

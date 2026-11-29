@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import io
 import logging
 import uuid
@@ -16,6 +17,8 @@ from app.database import SessionLocal
 from app.errors import AppError
 from app.integrations.image_provider import ImageProvider, get_image_provider
 from app.integrations.media_storage import MediaStorage, get_media_storage
+from app.job_leases import LeaseGuard, claim
+from app.media_lifecycle import sha256
 from app.models import ImageGenerationJob, MediaAsset
 from app.xiaoxi_photo import compose_xiaoxi_photo
 
@@ -336,85 +339,95 @@ def process_image_job(
     provider: ImageProvider | None = None,
     session_factory: SessionFactory = SessionLocal,
 ) -> str:
+    job_id = uuid.UUID(str(job_id))
     media_storage = storage or get_media_storage()
-    with session_factory() as db:
-        job = db.get(ImageGenerationJob, uuid.UUID(str(job_id)))
-        if job is None:
-            return "missing"
-        if job.status == "succeeded":
-            return "succeeded"
-        if job.status not in {"queued", "failed"}:
-            return job.status
+    token = claim(session_factory, ImageGenerationJob, job_id,
+                  ImageGenerationJob.status.in_(["queued", "running"]) & ImageGenerationJob.deletion_pending.is_(False))
+    if token is None:
+        with session_factory() as db:
+            row = db.get(ImageGenerationJob, job_id)
+            return row.status if row else "missing"
+    with LeaseGuard(session_factory, ImageGenerationJob, job_id, token) as guard, session_factory() as db:
+        job = db.get(ImageGenerationJob, job_id)
         source = db.get(MediaAsset, job.source_asset_id)
-        if source is None or source.kind != "photo" or source.upload_status != "ready":
-            job.status = "failed"
-            job.failure_code = "IMAGE_SOURCE_NOT_READY"
-            job.failure_message = "源照片不存在或尚未完成处理。"
-            job.completed_at = datetime.now(UTC)
-            db.commit()
-            return "failed"
-
-        job.status = "running"
-        job.failure_code = None
-        job.failure_message = None
-        job.updated_at = datetime.now(UTC)
-        db.commit()
         try:
+            if source is None or source.kind != "photo" or source.upload_status != "ready" or source.deletion_pending:
+                raise AppError("IMAGE_SOURCE_NOT_READY", "源照片不存在或尚未完成处理。", status_code=409)
+            recovering = job.submission_started_at is not None
+            job.status = "running"
+            job.failure_code = None; job.failure_message = None
+            job.updated_at = datetime.now(UTC)
+            db.commit()
             image_provider = provider or get_image_provider()
+
+            def submitted(provider_id, metadata):
+                guard.check(db)
+                job.submission_started_at = datetime.now(UTC)
+                job.provider_job_id = provider_id
+                job.provider_metadata = metadata
+                db.commit()
+
             with TemporaryDirectory(prefix="voyaura-image-") as temporary_directory:
                 suffix = Path(source.storage_key).suffix or ".img"
                 source_path = str(Path(temporary_directory) / f"source{suffix}")
-                media_storage.download_to_file(
-                    source.storage_key,
-                    source_path,
-                    max_bytes=settings.media_photo_max_bytes,
-                )
-                generated = image_provider.generate(
-                    source_path,
-                    prompt=job.prompt,
-                    negative_prompt=job.negative_prompt,
-                )
+                media_storage.download_to_file(source.storage_key, source_path, max_bytes=settings.media_photo_max_bytes)
+                actual_hash = sha256(source_path)
+                expected = (job.source_snapshot or {}).get("content_sha256") or source.content_sha256
+                if expected and actual_hash != expected:
+                    raise AppError("IMAGE_SOURCE_CHANGED", "源照片与授权快照不一致，已停止创作。", status_code=409)
+                if hasattr(image_provider, "generate_task"):
+                    generated = image_provider.generate_task(source_path, job_id=str(job.id), prompt=job.prompt,
+                        negative_prompt=job.negative_prompt, preservation_level=job.preservation_level,
+                        on_submission=submitted, recover_only=recovering, metadata=job.provider_metadata)
+                else:
+                    # Explicit alternative/test providers cannot be silently
+                    # re-executed if a worker stopped after the submission marker.
+                    if recovering:
+                        raise AppError("IMAGE_RESULT_UNKNOWN", "该生成服务不支持查询先前结果。", status_code=409)
+                    submitted(str(job.id), {})
+                    generated = image_provider.generate(source_path, prompt=job.prompt, negative_prompt=job.negative_prompt)
+            guard.check(db)
+            # Keep returned provider provenance and the planned output key even
+            # if subsequent rendering/storage fails or this process is stopped.
+            job.provider_job_id = generated.provider_job_id
+            job.provider_metadata = generated.metadata
+            job.output_storage_key = f"{job.user_id}/generated/{job.id}/output.webp"
+            db.commit()
             normalized, width, height = normalize_generated_image(generated.data)
             if job.companion_snapshot:
-                normalized, width, height = compose_xiaoxi_photo(
-                    normalized,
-                    job.companion_snapshot,
-                    asset_path=settings.xiaoxi_photo_asset_path,
-                )
+                normalized, width, height = compose_xiaoxi_photo(normalized, job.companion_snapshot, asset_path=settings.xiaoxi_photo_asset_path)
             if job.caption_mode == "travel_stamp" and job.caption_snapshot:
-                normalized, width, height = render_travel_stamp(
-                    normalized,
-                    job.caption_snapshot,
-                    font_path=settings.image_caption_font_path,
-                )
+                normalized, width, height = render_travel_stamp(normalized, job.caption_snapshot, font_path=settings.image_caption_font_path)
             output_key = f"{job.user_id}/generated/{job.id}/output.webp"
+            guard.check(db)
             media_storage.replace(output_key, normalized, content_type="image/webp")
+            guard.check(db)
             job.status = "succeeded"
             job.provider_job_id = generated.provider_job_id
             job.output_storage_key = output_key
             job.output_mime_type = "image/webp"
-            job.output_width = width
-            job.output_height = height
+            job.output_width, job.output_height = width, height
+            job.output_sha256 = hashlib.sha256(normalized).hexdigest()
             job.provider_metadata = generated.metadata
-            job.updated_at = datetime.now(UTC)
-            job.completed_at = job.updated_at
+            job.updated_at = datetime.now(UTC); job.completed_at = job.updated_at
+            job.work_token = None; job.work_expires_at = None
             db.commit()
             return "succeeded"
-        except AppError as exc:
-            job.status = "failed"
-            job.failure_code = exc.code
-            job.failure_message = exc.message[:500]
-            job.updated_at = datetime.now(UTC)
-            job.completed_at = job.updated_at
-            db.commit()
-            return "failed"
-        except Exception:
-            logger.exception("image_generation_error job_id=%s", job.id)
+        except Exception as error:  # noqa: BLE001 - persist failure at worker boundary
             db.rollback()
-            job.status = "failed"
-            job.failure_code = "IMAGE_GENERATION_ERROR"
-            job.failure_message = "图片生成发生未识别错误。"
-            job.updated_at = datetime.now(UTC)
-            job.completed_at = job.updated_at
+            job = db.get(ImageGenerationJob, job_id)
+            if job is None or job.work_token != token:
+                return "lease_lost"
+            code = error.code if isinstance(error, AppError) else "IMAGE_GENERATION_ERROR"
+            definite = code in {"COMFYUI_GENERATION_REJECTED", "COMFYUI_GENERATION_FAILED", "COMFYUI_OUTPUT_MISSING",
+                               "IMAGE_PROVIDER_OUTPUT_INVALID", "IMAGE_SOURCE_CHANGED", "IMAGE_SOURCE_NOT_READY",
+                               "IMAGE_CAPTION_RENDER_FAILED", "IMAGE_CAPTION_FONT_UNAVAILABLE"}
+            unknown = code == "IMAGE_RESULT_UNKNOWN" or (job.submission_started_at is not None and not definite)
+            job.status = "unknown" if unknown else "failed"
+            job.failure_code = "IMAGE_RESULT_UNKNOWN" if unknown else code
+            job.failure_message = (error.message[:500] if isinstance(error, AppError) else "创作处理未完成，请查询执行结果。")
+            job.updated_at = datetime.now(UTC); job.completed_at = job.updated_at
+            job.work_token = None; job.work_expires_at = None
             db.commit()
-            return "failed"
+            logger.warning("image_task_failed id=%s status=%s code=%s", job_id, job.status, job.failure_code)
+            return job.status

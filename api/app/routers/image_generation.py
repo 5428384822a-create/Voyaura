@@ -7,7 +7,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, sessionmaker
 
 from app.auth import require_actor_username
 from app.database import get_db
@@ -23,6 +23,8 @@ from app.image_styles import (
 from app.integrations.image_provider import ImageProviderInfo, get_image_provider_info
 from app.integrations.image_queue import ImageJobQueue, get_image_queue
 from app.integrations.media_storage import MediaStorage, get_media_storage
+from app.job_leases import notify
+from app.media_lifecycle import add_cleanup, finish_cleanup
 from app.models import (
     City,
     CityMemory,
@@ -44,12 +46,14 @@ from app.schemas import (
     ImageJobListOut,
     ImageJobOut,
     ImageJobPreviewOut,
+    ImageJobReconcileDraft,
     ImageStyleCatalogOut,
     ImageStyleOut,
     ImageStyleRecipeOut,
     ImageStyleSourceOut,
     XiaoxiPhotoCapabilityOut,
 )
+from app.trip_records import utc, zone
 from app.xiaoxi_photo import companion_snapshot, get_xiaoxi_photo_capability
 
 router = APIRouter(tags=["image-generation"])
@@ -71,7 +75,7 @@ def caption_snapshot(
     return {
         "title": memory.title,
         "location": city.name_zh,
-        "date": memory.occurred_at.date().isoformat(),
+        "date": (memory.occurred_on or utc(memory.occurred_at).astimezone(zone(memory.record_timezone or "Asia/Shanghai")).date()).isoformat(),
         "layout": layout,
         "palette": palette,
         "font_style": font_style,
@@ -115,7 +119,7 @@ def require_source(
         .join(CityMemory, CityMemory.user_id == User.id)
         .join(City, City.id == CityMemory.city_id)
         .join(MediaAsset, MediaAsset.memory_id == CityMemory.id)
-        .where(User.username == username, MediaAsset.id == asset_id)
+        .where(User.username == username, MediaAsset.id == asset_id).with_for_update(of=MediaAsset)
     ).one_or_none()
     if row is None:
         raise AppError(
@@ -125,7 +129,7 @@ def require_source(
             details={"source_asset_id": str(asset_id)},
         )
     user, city, memory, asset = row
-    if asset.kind != "photo" or asset.upload_status != "ready":
+    if asset.kind != "photo" or asset.upload_status != "ready" or asset.deletion_pending or asset.scan_status != "clean":
         raise AppError(
             "IMAGE_SOURCE_NOT_READY",
             "只有完成安全处理的照片可以进入风格创作。",
@@ -166,10 +170,10 @@ def job_out(
         status=job.status,
         source_asset_id=job.source_asset_id,
         source_filename=source.original_filename,
-        source_url=(storage.presigned_get(source.storage_key, signed_ttl) if storage else None),
+        source_url=(storage.presigned_get(source.storage_key, signed_ttl) if storage and source.scan_status == "clean" and not source.deletion_pending and not job.deletion_pending else None),
         source_thumbnail_url=(
             storage.presigned_get(source.thumbnail_key, signed_ttl)
-            if storage is not None and source.thumbnail_key
+            if storage is not None and source.thumbnail_key and source.scan_status == "clean" and not source.deletion_pending and not job.deletion_pending
             else None
         ),
         city_adcode=city.adcode,
@@ -179,6 +183,9 @@ def job_out(
         style_id=job.style_id,
         provider=job.provider,
         provider_job_id=job.provider_job_id,
+        source_snapshot=job.source_snapshot or {},
+        output_sha256=job.output_sha256,
+        deletion_pending=job.deletion_pending,
         prompt=job.prompt,
         negative_prompt=job.negative_prompt,
         preservation_level=job.preservation_level,
@@ -197,7 +204,7 @@ def job_out(
         is_favorite=job.is_favorite,
         output_url=(
             storage.presigned_get(job.output_storage_key, signed_ttl)
-            if storage is not None and job.status == "succeeded" and job.output_storage_key
+            if storage is not None and not job.deletion_pending and not source.deletion_pending and job.status == "succeeded" and job.output_storage_key
             else None
         ),
         download_url=(
@@ -206,7 +213,7 @@ def job_out(
                 signed_ttl,
                 filename=f"voyaura-{city.adcode}-{job.style_id}-{job.id}.webp",
             )
-            if storage is not None and job.status == "succeeded" and job.output_storage_key
+            if storage is not None and not job.deletion_pending and not source.deletion_pending and job.status == "succeeded" and job.output_storage_key
             else None
         ),
         output_mime_type=job.output_mime_type,
@@ -322,6 +329,8 @@ def create_image_job(
                 "missing_settings": list(provider_info.missing_settings),
             },
         )
+    if not payload.allow_source_processing:
+        raise AppError("IMAGE_CONSENT_REQUIRED", "请明确允许本次将所选照片交给创作服务处理。", status_code=422)
     user, city, memory, asset = require_source(
         db,
         username=payload.username,
@@ -367,7 +376,7 @@ def create_image_job(
                 details={"client_request_id": str(payload.client_request_id)},
             )
         if existing.status == "queued":
-            queue.enqueue(str(existing.id))
+            notify(queue, existing.id)
         return ImageJobCreateOut(
             status="existing",
             job=job_out(existing, city=city, memory=memory, source=asset, storage=storage),
@@ -380,6 +389,12 @@ def create_image_job(
         source_asset_id=asset.id,
         client_request_id=payload.client_request_id,
         provider=provider_info.provider,
+        source_snapshot={"asset_id": str(asset.id), "memory_id": str(memory.id),
+                         "trip_id": str(memory.trip_id) if memory.trip_id else None,
+                         "record_revision": memory.revision, "record_title": memory.title,
+                         "occurred_on": (memory.occurred_on or utc(memory.occurred_at).astimezone(zone(memory.record_timezone)).date()).isoformat(),
+                         "timezone": memory.record_timezone, "allow_source_processing": True, "content_sha256": asset.content_sha256,
+                         "source_sha256": asset.source_sha256, "retention_policy": asset.retention_policy},
         style_id=style.id,
         prompt=prompt,
         negative_prompt=negative_prompt,
@@ -393,7 +408,7 @@ def create_image_job(
     db.add(job)
     db.commit()
     db.refresh(job)
-    queue.enqueue(str(job.id))
+    notify(queue, job.id)
     return ImageJobCreateOut(
         status="created",
         job=job_out(job, city=city, memory=memory, source=asset, storage=storage),
@@ -415,7 +430,7 @@ def list_image_jobs(
         .join(City, City.id == ImageGenerationJob.city_id)
         .join(CityMemory, CityMemory.id == ImageGenerationJob.memory_id)
         .join(MediaAsset, MediaAsset.id == ImageGenerationJob.source_asset_id)
-        .where(User.username == username)
+        .where(User.username == username, ImageGenerationJob.deletion_pending.is_(False), MediaAsset.deletion_pending.is_(False))
     )
     if favorite_only:
         statement = statement.where(ImageGenerationJob.is_favorite.is_(True))
@@ -472,7 +487,7 @@ def preview_image_job_delete(
         username=payload.username,
         job_id=job_id,
     )
-    if job.status == "running":
+    if job.status in {"running", "unknown"} or job.work_token is not None:
         raise AppError(
             "IMAGE_JOB_DELETE_RUNNING_CONFLICT",
             "图片正在生成，请任务完成后再删除。",
@@ -517,7 +532,8 @@ def confirm_image_job_delete(
         return ImageJobDeleteConfirmOut(status="existing", job_id=job_id)
 
     _, _, _, _, job = require_job_context(db, username=payload.username, job_id=job_id)
-    if job.status == "running":
+    db.refresh(job, with_for_update=True)
+    if job.status in {"running", "unknown"} or job.work_token is not None:
         raise AppError(
             "IMAGE_JOB_DELETE_RUNNING_CONFLICT",
             "图片正在生成，请任务完成后再删除。",
@@ -525,17 +541,34 @@ def confirm_image_job_delete(
             retryable=True,
         )
     response = ImageJobDeleteConfirmOut(status="deleted", job_id=job.id)
-    if job.output_storage_key:
-        storage.remove(job.output_storage_key)
-    db.add(
-        ImageJobMutation(
-            user_id=user.id,
-            target_job_id=job.id,
-            client_request_id=payload.client_request_id,
-            operation="delete",
-            response_snapshot=response.model_dump(mode="json"),
-        )
-    )
-    db.delete(job)
+    cleanup = add_cleanup(db, user_id=user.id, kind="image", target_id=job.id,
+                          keys=[job.output_storage_key], provider_files=(job.provider_metadata or {}).get("provider_files", []),
+                          provider_jobs=[job.provider_job_id] if job.provider == "comfyui" and job.provider_job_id and (job.provider_metadata or {}).get("workflow_sha256") else [])
+    if not cleanup.client_request_id:
+        cleanup.client_request_id = payload.client_request_id
+    job.deletion_pending = True
+    cleanup_id = cleanup.id
     db.commit()
+    result = finish_cleanup(cleanup_id, storage=storage, session_factory=sessionmaker(bind=db.get_bind()), retry=True)
+    if result != "succeeded":
+        raise AppError("IMAGE_DELETE_PENDING", "生成作品的文件尚未全部删除；可再次重试。", status_code=503, retryable=True)
     return response
+
+
+@router.post("/image-jobs/{job_id}/reconcile", response_model=ImageJobOut)
+def reconcile_image_job(job_id: uuid.UUID, payload: ImageJobReconcileDraft,
+                        db: Annotated[Session, Depends(get_db)],
+                        queue: Annotated[ImageJobQueue, Depends(get_image_queue)],
+                        storage: Annotated[MediaStorage, Depends(get_media_storage)]) -> ImageJobOut:
+    _, city, memory, source, job = require_job_context(db, username=payload.username, job_id=job_id)
+    db.refresh(job, with_for_update=True)
+    if job.status == "unknown" and not job.deletion_pending:
+        if job.submission_started_at is None or not job.provider_job_id:
+            raise AppError("IMAGE_RESULT_UNRECOVERABLE", "缺少可查询的执行编号，需维护人员核对。", status_code=409)
+        job.status = "running"
+        job.work_attempts = 0
+        job.work_token = None; job.work_expires_at = None
+        job.failure_code = None; job.failure_message = None
+        db.commit()
+        notify(queue, job.id)
+    return job_out(job, city=city, memory=memory, source=source, storage=storage)

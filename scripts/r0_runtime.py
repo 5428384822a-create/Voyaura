@@ -152,7 +152,7 @@ def start(map_config: Path | None) -> None:
     print("Web: http://127.0.0.1:" + profile["VOYAURA_LOCAL_WEB_PORT"])
     print("API: http://127.0.0.1:" + profile["VOYAURA_LOCAL_API_PORT"])
     print("Map configured: " + str(bool(env.get("VOYAURA_AMAP_WEB_KEY"))))
-    print(f"Model/image calls remain disabled in the default {PROFILE_LABEL} profile.")
+    print("Image provider: " + env.get("VOYAURA_IMAGE_PROVIDER", "disabled") + "; text model enabled: " + env.get("VOYAURA_AGENT_LLM_ENABLED", "false"))
 
 
 def main() -> None:

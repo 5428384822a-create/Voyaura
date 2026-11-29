@@ -68,3 +68,7 @@ export function confirmImageJobDelete(
     body: JSON.stringify(payload),
   })
 }
+
+export function reconcileImageJob(jobId: string): Promise<ImageJob> {
+  return request(`/image-jobs/${encodeURIComponent(jobId)}/reconcile`, { method: 'POST', body: JSON.stringify({ username: getOwnerUsername() }) })
+}

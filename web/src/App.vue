@@ -1115,7 +1115,7 @@ async function confirmImageStyle() {
   imageStylePhase.value = 'creating'
   imageStyleError.value = null
   try {
-    const created = await createImageJob(imageStyleDraft.value)
+    const created = await createImageJob({ ...imageStyleDraft.value, allow_source_processing: true })
     if (pollVersion !== imageStylePollVersion) return
     imageStyleJob.value = created.job
     imageStylePhase.value = 'processing'
@@ -1129,7 +1129,7 @@ async function confirmImageStyle() {
         imageStylePhase.value = 'success'
         return
       }
-      if (job.status === 'failed') {
+      if (job.status === 'failed' || job.status === 'unknown') {
         throw new ApiClientError({
           code: job.failure_code ?? 'IMAGE_GENERATION_ERROR',
           message: job.failure_message ?? '图片生成失败。',

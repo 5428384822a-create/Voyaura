@@ -476,6 +476,11 @@ class MediaAssetOut(BaseModel):
     content_url: str | None = None
     thumbnail_width: int | None = None
     thumbnail_height: int | None = None
+    retention_policy: str = "legacy_processed"
+    original_cleanup_status: str = "not_applicable"
+    source_sha256: str | None = None
+    content_sha256: str | None = None
+    deletion_pending: bool = False
     created_at: datetime
 
 
@@ -497,7 +502,7 @@ class MediaUploadPreviewOut(BaseModel):
     quota_remaining_bytes: int
     visibility: Literal["private"] = "private"
     confirmation_notice: str = (
-        "确认后文件将上传到私有对象存储，并在安全扫描后生成预览；照片会移除 EXIF 元数据。"
+        "确认后上传至私有存储；安全扫描后保留去元数据的隐私副本及预览，删除原始上传暂存。不自动发送给模型。"
     )
 
 
@@ -538,7 +543,8 @@ class MediaTaskOut(BaseModel):
     kind: Literal["photo", "vlog"]
     original_filename: str
     byte_size: int
-    upload_status: Literal["pending", "processing", "failed"]
+    upload_status: Literal["pending", "processing", "failed", "ready"]
+    deletion_pending: bool = False
     scan_status: Literal["not_scanned", "pending", "scanning", "clean", "infected", "error"]
     failure_code: str | None = None
     failure_message: str | None = None
@@ -567,7 +573,10 @@ class MediaDeletePreviewOut(BaseModel):
     original_filename: str
     byte_size: int
     upload_status: Literal["pending", "ready", "failed"]
-    confirmation_notice: str = "确认后将永久删除原文件、预览图和媒体记录，此操作无法撤销。"
+    generated_count: int = 0
+    cleanup_status: str | None = None
+    deletion_pending: bool = False
+    confirmation_notice: str = "确认后永久删除本媒体的暂存、隐私副本、预览及关联生成作品。已保存的文字故事保留独立副本。此操作无法撤销。"
 
 
 class MediaDeleteConfirmOut(BaseModel):
@@ -744,6 +753,7 @@ class ImageJobDraft(BaseModel):
 
 class ImageJobCreateDraft(ImageJobDraft):
     client_request_id: uuid.UUID
+    allow_source_processing: bool = False
 
 
 class ImageJobPreviewOut(BaseModel):
@@ -772,7 +782,7 @@ class ImageJobPreviewOut(BaseModel):
 
 class ImageJobOut(BaseModel):
     id: uuid.UUID
-    status: Literal["queued", "running", "succeeded", "failed"]
+    status: Literal["queued", "running", "succeeded", "failed", "unknown"]
     source_asset_id: uuid.UUID
     source_filename: str
     source_url: str | None = None
@@ -784,6 +794,9 @@ class ImageJobOut(BaseModel):
     style_id: str
     provider: str
     provider_job_id: str | None = None
+    source_snapshot: dict = Field(default_factory=dict)
+    output_sha256: str | None = None
+    deletion_pending: bool = False
     prompt: str
     negative_prompt: str | None = None
     preservation_level: Literal["balanced", "high"]
@@ -815,6 +828,10 @@ class ImageJobListOut(BaseModel):
     items: list[ImageJobOut]
 
 
+class ImageJobReconcileDraft(BaseModel):
+    username: str = Field(default="AuroraRovella", min_length=1, max_length=64)
+
+
 class ImageJobFavoriteDraft(BaseModel):
     username: str = Field(default="AuroraRovella", min_length=1, max_length=64)
     favorite: bool
@@ -831,7 +848,7 @@ class ImageJobDeletePreviewOut(BaseModel):
     city_name: str
     memory_title: str
     style: ImageStyleOut
-    status: Literal["queued", "running", "succeeded", "failed"]
+    status: Literal["queued", "running", "succeeded", "failed", "unknown"]
     has_output: bool
     confirmation_notice: str = "确认后将永久删除生成图和任务记录，原始旅行照片不会被删除。"
 

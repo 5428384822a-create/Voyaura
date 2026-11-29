@@ -26,8 +26,8 @@ import type {
 import ImageCompareSlider from './ImageCompareSlider.vue'
 
 const props = defineProps<{
-  city: VisitedCity
-  memory: CityMemoryItem
+  city: Pick<VisitedCity, 'adcode' | 'name_zh'>
+  memory: Pick<CityMemoryItem, 'title'> & { occurred_at?: string; occurred_on?: string | null }
   asset: MemoryMediaAsset
   catalog: ImageStyleCatalog | null
   phase: 'loading' | 'editing' | 'preview' | 'creating' | 'processing' | 'success' | 'error'
@@ -138,7 +138,7 @@ function submitPreview() {
 
         <p class="provider-status" :class="{ unavailable: !catalog.available }">
           <Check v-if="catalog.available" :size="15" /><AlertTriangle v-else :size="15" />
-          <span>{{ catalog.available ? `${catalog.provider} 已连接` : '图片 Provider 尚未配置' }}</span>
+          <span>{{ catalog.available ? '创作服务已配置' : '图片 Provider 尚未配置' }}</span>
         </p>
 
         <fieldset class="style-options">
@@ -151,14 +151,14 @@ function submitPreview() {
         </fieldset>
 
         <fieldset class="style-preservation">
-          <legend>原图保真</legend>
+          <legend>画面保留程度</legend>
           <label :class="{ selected: preservationLevel === 'balanced' }"><input v-model="preservationLevel" type="radio" value="balanced" /><span>平衡</span></label>
           <label :class="{ selected: preservationLevel === 'high' }"><input v-model="preservationLevel" type="radio" value="high" /><span>高保真</span></label>
         </fieldset>
 
         <label class="style-caption-toggle">
           <input v-model="captionEnabled" type="checkbox" />
-          <span><strong>旅行档案印记</strong><small>{{ memory.title }} · {{ city.name_zh }} · {{ memory.occurred_at.slice(0, 10) }}</small></span>
+          <span><strong>旅行档案印记</strong><small>{{ memory.title }} · {{ city.name_zh }} · {{ memory.occurred_on || memory.occurred_at?.slice(0, 10) || '日期以记录为准' }}</small></span>
         </label>
 
         <section v-if="captionEnabled" class="style-caption-editor">
@@ -213,7 +213,7 @@ function submitPreview() {
         <dl>
           <div><dt>照片</dt><dd>{{ preview.source_filename }}</dd></div>
           <div><dt>城市记忆</dt><dd>{{ preview.city_name }} · {{ preview.memory_title }}</dd></div>
-          <div><dt>原图保真</dt><dd>{{ preview.preservation_level === 'high' ? '高保真' : '平衡' }}</dd></div>
+          <div><dt>画面保留程度</dt><dd>{{ preview.preservation_level === 'high' ? '高保真' : '平衡' }}</dd></div>
           <div><dt>Recipe</dt><dd>{{ preview.recipe.version }} · {{ preview.recipe.aspect_ratio }} · {{ preview.recipe.layout }}</dd></div>
           <div v-if="preview.caption"><dt>旅行印记</dt><dd>{{ preview.caption.title }} · {{ preview.caption.location }} · {{ preview.caption.date }} · {{ captionLayoutLabels[preview.caption.layout] }} · {{ captionPaletteLabels[preview.caption.palette] }} · {{ preview.caption.font_style === 'serif' ? '旅行宋体' : '现代黑体' }}</dd></div>
           <div v-if="preview.companion"><dt>小曦合照</dt><dd>{{ preview.companion.position === 'left' ? '左侧' : '右侧' }} · {{ { small: '小', medium: '中', large: '大' }[preview.companion.scale] }} · {{ preview.companion.asset_version }}</dd></div>
@@ -238,7 +238,7 @@ function submitPreview() {
         <ImageCompareSlider
           :source-url="asset.content_url || asset.thumbnail_url || ''"
           :result-url="job.output_url"
-          :source-alt="`原图 ${asset.original_filename}`"
+          :source-alt="`处理后源图 ${asset.original_filename}`"
           result-alt="生成后的风格图片"
         />
         <p><Check :size="16" />私有 WebP 已生成 · {{ job.output_width }} × {{ job.output_height }}</p>
@@ -250,7 +250,9 @@ function submitPreview() {
 
       <div v-else-if="phase === 'error' && error" class="image-style-state error" role="alert">
         <AlertTriangle :size="30" /><strong>{{ error.message }}</strong><code>{{ error.code }}</code><small v-if="error.requestId">请求编号：{{ error.requestId }}</small>
-        <button type="button" class="secondary" @click="emit('edit')">返回设置</button>
+        <p v-if="error.code === 'IMAGE_RESULT_UNKNOWN'">本次结果待核对。关闭后可在「创作」页查询原任务，不会自动重新生成。</p>
+        <button v-if="error.code === 'IMAGE_RESULT_UNKNOWN'" type="button" class="secondary" @click="emit('close')">关闭并稍后查询</button>
+        <button v-else type="button" class="secondary" @click="emit('edit')">返回设置</button>
       </div>
     </section>
   </div>
