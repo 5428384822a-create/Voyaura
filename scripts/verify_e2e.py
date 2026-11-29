@@ -63,6 +63,7 @@ def main() -> int:
         "VITE_AMAP_KEY": "",
         "VITE_AMAP_SECURITY_CODE": "",
         "VITE_API_BASE_URL": "/api/v1",
+        "VITE_ENABLE_PLANNER_PRACTICE": "true",
         "VOYAURA_DEV_API_URL": f"http://127.0.0.1:{api_port}",
         "VOYAURA_E2E_TOKEN": token,
         "VOYAURA_E2E_API_URL": f"http://127.0.0.1:{api_port}/api/v1",

@@ -108,6 +108,52 @@ beforeEach(() => {
   vi.mocked(api.createAgentRun).mockResolvedValue(fixture())
 })
 describe('小曦工作流交互边界（明确测试替身）', () => {
+  it('配置了地图服务也不会代替用户授权生成请求', async () => {
+    vi.mocked(api.getAgentCapabilities).mockResolvedValue({
+      amap_configured: true, model_configured: false, intent_default: 'local_rules',
+      privacy_notice: '', limits: {}, tools: [],
+    })
+    const wrapper = mount(AgentWorkspace)
+    await flushPromises()
+    await wrapper.find('form.travel-brief').trigger('submit')
+    await flushPromises()
+    expect(api.createAgentRun).toHaveBeenCalledWith(expect.objectContaining({
+      allow_external: false, allow_model: false,
+    }))
+  })
+  it('已选高德地点在未勾选本次查询授权时不提交生成请求', async () => {
+    vi.mocked(api.getAgentCapabilities).mockResolvedValue({
+      amap_configured: true, model_configured: false, intent_default: 'local_rules',
+      privacy_notice: '', limits: {}, tools: [],
+    })
+    vi.mocked(searchAttractions).mockResolvedValue({
+      items: [{ id: 'POI-CONSENT-TEST', name: '授权边界测试公园', address: '测试' }],
+    } as PoiSearchResult)
+    const wrapper = mount(AgentWorkspace)
+    await flushPromises()
+    await wrapper.find('input[type=search]').setValue('授权边界测试公园')
+    await button(wrapper, '搜索高德').trigger('click')
+    await flushPromises()
+    await wrapper.find('[aria-label="加入授权边界测试公园"]').trigger('click')
+    await wrapper.find('form.travel-brief').trigger('submit')
+    await flushPromises()
+    expect(api.createAgentRun).not.toHaveBeenCalled()
+    expect(wrapper.find('.workspace-error').text()).toContain('明确授权')
+  })
+  it('撤回外部授权后不能用原请求重试在线生成', async () => {
+    vi.mocked(api.createAgentRun).mockRejectedValueOnce(new Error('明确测试网络中断'))
+    const wrapper = mount(AgentWorkspace)
+    await flushPromises()
+    await wrapper.find('.permission-card input[type=checkbox]').setValue(true)
+    await wrapper.find('form.travel-brief').trigger('submit')
+    await flushPromises()
+    expect(api.createAgentRun).toHaveBeenCalledTimes(1)
+    await wrapper.find('.permission-card input[type=checkbox]').setValue(false)
+    await button(wrapper, '重试同一任务').trigger('click')
+    await flushPromises()
+    expect(api.createAgentRun).toHaveBeenCalledTimes(1)
+    expect(wrapper.find('.workspace-error').text()).toContain('明确授权')
+  })
   it('旅行对话保留模型授权边界，规划建议不会自动创建或保存行程', async () => {
     vi.mocked(api.sendCompanionMessage).mockResolvedValue({
       text: '可以把这个想法带进路线。',
@@ -161,6 +207,7 @@ describe('小曦工作流交互边界（明确测试替身）', () => {
     }))
     await wrapper.find('button[aria-label="加入测试动物园"]').trigger('click')
     expect(wrapper.find('[aria-label="已选必去地点"]').text()).toContain('测试动物园')
+    await wrapper.find('.permission-card input[type=checkbox]').setValue(true)
     expect(button(wrapper, '用高德生成行程').exists()).toBe(true)
     await wrapper.find('form.travel-brief').trigger('submit')
     await flushPromises()

@@ -2,14 +2,17 @@ import vue from '@vitejs/plugin-vue'
 import { defineConfig } from 'vite'
 import { VitePWA } from 'vite-plugin-pwa'
 
+const apiProxy = {
+  '/api': {
+    target: process.env.VOYAURA_DEV_API_URL ?? 'http://127.0.0.1:8018',
+    changeOrigin: true,
+  },
+}
+
 export default defineConfig({
+  preview: { proxy: apiProxy },
   server: {
-    proxy: {
-      '/api': {
-        target: process.env.VOYAURA_DEV_API_URL ?? 'http://127.0.0.1:8018',
-        changeOrigin: true,
-      },
-    },
+    proxy: apiProxy,
   },
   plugins: [
     vue(),

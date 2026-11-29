@@ -1,5 +1,8 @@
 .env
 .env.prod
+api/app/release-info.json
+web/public/version.json
+release-manifest.json
 .local/
 .venv/
 __pycache__/

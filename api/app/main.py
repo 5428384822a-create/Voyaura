@@ -17,6 +17,7 @@ from app.routers import (
     route_tools,
     trips,
     users,
+    version,
     xiaoxi_planning,
 )
 
@@ -46,6 +47,7 @@ app.add_middleware(
 )
 
 app.include_router(health.router)
+app.include_router(version.router)
 app.include_router(auth_router, prefix="/api/v1")
 app.include_router(agent.router, prefix="/api/v1", dependencies=[Depends(get_actor)])
 app.include_router(users.router, prefix="/api/v1", dependencies=[Depends(get_actor)])

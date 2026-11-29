@@ -217,9 +217,7 @@ const hasLocalPlace = computed(() =>
 const planWithMap = computed(() =>
   mode.value === 'plan' &&
   !inputPractice.value &&
-  (allowExternal.value ||
-    selectedPois.value.length > 0 ||
-    (capabilities.value?.amap_configured && !hasLocalPlace.value)),
+  allowExternal.value,
 )
 const needsPlaceSource = computed(
   () =>
@@ -875,6 +873,13 @@ function buildRequest(): RunCreate {
 }
 async function submit(retry = false, fromChat = false) {
   if (busy.value || companionBusy.value) return
+  if (mode.value === 'plan' && !inputPractice.value && !allowExternal.value &&
+      ((!retry && (selectedPois.value.length > 0 || chatModel.value || allowModel.value)) ||
+       (retry && pendingRequest.value?.allow_external))) {
+    error.value = '请先允许本次地点与路线查询；在线模型也需要明确授权。'
+    errorCode.value = 'EXTERNAL_CONSENT_REQUIRED'
+    return
+  }
   if (mode.value === 'story' && !allowMemory.value) {
     error.value = '请先授权读取选定城市与日期内的旅行记录。'
     return
@@ -895,7 +900,7 @@ async function submit(retry = false, fromChat = false) {
     } else {
       payload.goal = message
     }
-    payload.allow_external = true
+    payload.allow_external = allowExternal.value && !inputPractice.value
     payload.allow_model = Boolean(chatModel.value && capabilities.value?.chat_model_configured)
   }
   pendingRequest.value = payload
@@ -1505,11 +1510,11 @@ function eventLabel(status: string) {
                   </section>
                   <section v-if="needsPlaceSource" class="place-source-notice" aria-label="生成行程前的地点条件">
                     <UiStatus :tone="capabilitiesUnavailable || capabilities ? 'warning' : 'neutral'">
-                      {{ capabilitiesUnavailable ? '暂时无法读取高德状态' : capabilities ? '在线地点查询尚未连接' : '正在检查高德连接' }}
+                      {{ capabilitiesUnavailable ? '暂时无法读取高德状态' : capabilities?.amap_configured ? '本次查询需要你的授权' : capabilities ? '在线地点查询尚未连接' : '正在检查高德连接' }}
                     </UiStatus>
                     <p v-if="practiceEnabled">可以使用页首的离线演练，直接试排行程。</p>
                     <template v-else>
-                      <p>补充想去的地点，或连接地点查询后继续安排行程。</p>
+                      <p>{{ capabilities?.amap_configured ? '在下方允许本次地点与路线查询，也可以补充自己掌握的地点。' : '补充想去的地点，或连接地点查询后继续安排行程。' }}</p>
                       <UiButton variant="secondary" :disabled="busy" @click="openCandidates">补充自己的地点</UiButton>
                     </template>
                   </section>
@@ -1793,7 +1798,7 @@ function eventLabel(status: string) {
                           :disabled="inputPractice"
                         /><span
                           >允许查询高德地点与路线<small
-                            >也可点击「用高德生成行程」授权本次查询。高德会收到目的地、地点和出行方式。{{
+                            >勾选后，高德会收到目的地、地点和出行方式，可能消耗服务额度。{{
                               mapAvailabilityNote
                             }}</small
                           ></span

@@ -1,0 +1,35 @@
+/** HTTP/Chrome on the runner's separate database; no live Provider responses are mocked as facts. */
+import { test, expect } from '@playwright/test'
+
+test('R0：前后端版本可核对，公开身份不泄露凭证，私人接口仍需令牌', async ({ page, request }) => {
+  await page.goto('/')
+  const frontResponse = await page.request.get('/version.json')
+  const front = await frontResponse.json()
+  const versionResponse = await request.get(`${process.env.VOYAURA_E2E_API_URL}/version`)
+  expect(versionResponse.status()).toBe(200)
+  const back = await versionResponse.json()
+  expect(front).toEqual(back)
+  expect(back.source_commit).toMatch(/^[a-f0-9]{40}$/)
+  expect(back).not.toHaveProperty('auth_token')
+  expect(back).not.toHaveProperty('database_url')
+  expect(versionResponse.headers()['cache-control']).toBe('no-store')
+  const privateResponse = await request.get(`${process.env.VOYAURA_E2E_API_URL}/auth/me`)
+  expect(privateResponse.status()).toBe(401)
+})
+
+test('R0：缺少候选和外部授权只返回信息不足，不提供假成功或保存入口', async ({ page }) => {
+  await page.goto('/')
+  await page.getByRole('button', { name: '我的私人档案', exact: true }).click()
+  await page.getByLabel('访问令牌', { exact: true }).fill(process.env.VOYAURA_E2E_TOKEN!)
+  await page.getByRole('button', { name: '连接 Voyaura', exact: true }).click()
+  await page.getByRole('button', { name: '计划', exact: true }).click()
+  await page.getByLabel('这次想怎样旅行？', { exact: true }).fill('[R0隔离验收输入] 缺少地点时保留条件')
+  const pending = page.waitForRequest(r => r.method() === 'POST' && r.url().endsWith('/agent/runs'))
+  await page.getByRole('button', { name: '一起安排这段旅程', exact: true }).click()
+  const submitted = (await pending).postDataJSON()
+  expect(submitted.allow_external).toBe(false)
+  expect(submitted.allow_model).toBe(false)
+  await expect(page.locator('.result-status')).toContainText('信息不足')
+  await expect(page.locator('.save-preview')).toHaveCount(0)
+  await expect(page.getByLabel('这次想怎样旅行？', { exact: true })).toHaveValue('[R0隔离验收输入] 缺少地点时保留条件')
+})
