@@ -83,6 +83,9 @@ def main() -> None:
         }
         run = api("/agent/runs", payload, expected=201)
         result = run["result"]
+        if any(any(word in item["name"] for word in ("打印店", "复印店", "图文快印"))
+               for item in result.get("candidates", [])):
+            raise AcceptanceError("A support business entered the sightseeing candidate pool.")
         stops = [stop for day in result.get("days", []) for stop in day["stops"]]
         legs = [leg for day in result.get("days", []) for leg in day["legs"]]
         if not all("amap:" + item["id"] in {stop["candidate_id"] for stop in stops} for item in selection):

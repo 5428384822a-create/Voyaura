@@ -422,6 +422,37 @@ def test_automatic_stop_count_responds_to_time_and_travellers(ctx, monkeypatch):
     assert short_stops[-1]["departure"] <= "14:00"
 
 
+def test_real_world_candidate_shapes_exclude_print_shops_and_city_prefixed_subareas(ctx, monkeypatch):
+    ctx.provider.key = "explicit-test-only"
+    sample = ctx.provider.search_pois()[0][0]
+    places = [
+        replace(sample, id="PRINT", name="越秀公园站(打印店)", typecode="110000"),
+        replace(sample, id="HALL", name="中山纪念堂", typecode="110200"),
+        replace(sample, id="TREE", name="广州中山纪念堂-木棉王", typecode="110200"),
+    ]
+    monkeypatch.setattr(ctx.provider, "search_pois", lambda **_: (places, len(places)))
+    query = ctx.client.post("/api/v1/agent/attractions/search", json={
+        "keywords": "中山纪念堂", "city_adcode": "440100",
+    })
+    assert query.status_code == 200
+    assert [item["name"] for item in query.json()["items"]] == ["中山纪念堂"]
+    plan = create(ctx, candidates=[], allow_external=True, must_visit=["中山纪念堂"])
+    assert [item["name"] for item in plan["result"]["candidates"]] == ["中山纪念堂"]
+
+
+def test_explicitly_selected_subarea_remains_a_required_real_candidate(ctx, monkeypatch):
+    ctx.provider.key = "explicit-test-only"
+    sample = ctx.provider.search_pois()[0][0]
+    main = replace(sample, id="HALL", name="中山纪念堂", typecode="110200")
+    tree = replace(sample, id="TREE", name="广州中山纪念堂-木棉王", typecode="110200")
+    monkeypatch.setattr(ctx.provider, "search_pois", lambda **_: ([main, tree], 2))
+    monkeypatch.setattr(ctx.provider, "get_poi_detail", lambda _poi_id: tree)
+    plan = create(ctx, candidates=[], allow_external=True,
+                  selected_pois=[{"id": tree.id, "name": tree.name}])
+    selected = next(item for item in plan["result"]["candidates"] if item["id"] == "amap:TREE")
+    assert selected["must_visit"] is True
+
+
 def test_companion_chat_clarifies_campus_and_preserves_plan(ctx):
     initial = create(ctx)
     route = "/api/v1/agent/companion"

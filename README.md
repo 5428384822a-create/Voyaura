@@ -8,7 +8,7 @@
 
 ```powershell
 python scripts/install.py --dependencies-only
-api/.venv/Scripts/python.exe scripts/release.py prepare --release r0.1.0-rc.1
+api/.venv/Scripts/python.exe scripts/release.py prepare --release r0.1.0-rc.2
 npm --prefix web run build
 api/.venv/Scripts/python.exe scripts/r0_runtime.py start
 ```

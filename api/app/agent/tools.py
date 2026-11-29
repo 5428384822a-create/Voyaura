@@ -19,6 +19,7 @@ T = TypeVar("T")
 ATTRACTION_TYPES = "110000|140100|140200"
 SUPPORT_FACILITY = re.compile(
     r"停车场|停车库|停车点|泊车|售票|检票|出入口|地铁站|公交站|充电站|卫生间|公共厕所|"
+    r"打印店|复印店|图文快印|文印店|打印服务|复印服务|"
     r"游客(?:服务|接待)中心|服务台|管理处|办公区|(?:出口|入口|[东西南北]门)$|"
     r"[-·—－][东西南北](?:侧)?广场$|(?:景区|公园|动物园|景点|塔)[东西南北](?:侧)?广场$"
 )
@@ -202,7 +203,14 @@ def is_visitable_attraction(poi: AMapPoi) -> bool:
     )
 
 
-def is_subarea_of(name: str, main_name: str) -> bool:
+def is_subarea_of(name: str, main_name: str, city_name: str = "") -> bool:
+    def without_city(value: str) -> str:
+        for prefix in (city_name, city_name.removesuffix("市")):
+            if prefix and value.startswith(prefix) and len(value) > len(prefix):
+                return value[len(prefix):]
+        return value
+
+    name, main_name = without_city(name), without_city(main_name)
     return name != main_name and name.startswith(main_name) and bool(
         ATTRACTION_SUBAREA.match(name[len(main_name):])
     )
@@ -210,7 +218,7 @@ def is_subarea_of(name: str, main_name: str) -> bool:
 
 def preferred_attraction_matches(name: str, items: list[AMapPoi]) -> list[AMapPoi]:
     if any(poi.name == name for poi in items):
-        return [poi for poi in items if not is_subarea_of(poi.name, name)]
+        return [poi for poi in items if not is_subarea_of(poi.name, name, poi.city)]
     return items
 
 
@@ -391,7 +399,9 @@ def collect_candidates(
     main_names = {c["name"] for c in candidates}
     candidates = [
         c for c in candidates
-        if c["must_visit"] or not any(is_subarea_of(c["name"], main) for main in main_names)
+        if c["must_visit"] or not any(
+            is_subarea_of(c["name"], main, request["city_name"]) for main in main_names
+        )
     ]
     return sorted(candidates, key=lambda c: not c["must_visit"])[:12]
 

@@ -111,7 +111,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="action", required=True)
     command = sub.add_parser("prepare")
-    command.add_argument("--release", default="r0.1.0-rc.1")
+    command.add_argument("--release", default="r0.1.0-rc.2")
     command.add_argument("--allow-dirty", action="store_true")
     command = sub.add_parser("package")
     command.add_argument("--output", type=Path, required=True)
