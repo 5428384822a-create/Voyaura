@@ -776,7 +776,7 @@ class ImageJobPreviewOut(BaseModel):
     provider: str
     provider_available: bool
     confirmation_notice: str = (
-        "确认后原图会由私有 worker 发送给已配置的图片 Provider，生成结果仍保存为私有资源。"
+        "确认后会将这张照片交给已配置的创作服务处理，生成一张仅自己可见的图片。源图不会被覆盖，不会公开发布。"
     )
 
 

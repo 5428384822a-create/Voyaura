@@ -51,13 +51,15 @@ jobs:
           POSTGRES_DB: voyaura_r1_test
         ports: ['5432:5432']
         options: >-
-          --health-cmd pg_isready --health-interval 5s
+          --health-cmd "pg_isready -U voyaura -d voyaura_r1_test" --health-interval 5s
           --health-timeout 5s --health-retries 10
     env:
       VOYAURA_DATABASE_URL: postgresql+psycopg://voyaura:isolated_ci_only@127.0.0.1:5432/voyaura_r1_test
       VOYAURA_TEST_POSTGRES_URL: postgresql+psycopg://voyaura:isolated_ci_only@127.0.0.1:5432/voyaura_r1_test
     steps:
       - uses: actions/checkout@v4
+      - name: Install fonts used by real image caption rendering
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends fonts-noto-cjk
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'

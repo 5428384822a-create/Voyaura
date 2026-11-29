@@ -209,20 +209,18 @@ function submitPreview() {
       </form>
 
       <div v-else-if="phase === 'preview' && preview" class="image-style-confirmation">
-        <div class="style-preview-heading"><span :style="{ backgroundColor: preview.style.swatch }"></span><div><small>{{ preview.provider }}</small><strong>{{ preview.style.name }}</strong></div></div>
+        <div class="style-preview-heading"><span :style="{ backgroundColor: preview.style.swatch }"></span><div><small>本次照片创作</small><strong>{{ preview.style.name }}</strong></div></div>
         <dl>
           <div><dt>照片</dt><dd>{{ preview.source_filename }}</dd></div>
           <div><dt>城市记忆</dt><dd>{{ preview.city_name }} · {{ preview.memory_title }}</dd></div>
           <div><dt>画面保留程度</dt><dd>{{ preview.preservation_level === 'high' ? '高保真' : '平衡' }}</dd></div>
-          <div><dt>Recipe</dt><dd>{{ preview.recipe.version }} · {{ preview.recipe.aspect_ratio }} · {{ preview.recipe.layout }}</dd></div>
           <div v-if="preview.caption"><dt>旅行印记</dt><dd>{{ preview.caption.title }} · {{ preview.caption.location }} · {{ preview.caption.date }} · {{ captionLayoutLabels[preview.caption.layout] }} · {{ captionPaletteLabels[preview.caption.palette] }} · {{ preview.caption.font_style === 'serif' ? '旅行宋体' : '现代黑体' }}</dd></div>
           <div v-if="preview.companion"><dt>小曦合照</dt><dd>{{ preview.companion.position === 'left' ? '左侧' : '右侧' }} · {{ { small: '小', medium: '中', large: '大' }[preview.companion.scale] }} · {{ preview.companion.asset_version }}</dd></div>
-          <div><dt>生成提示词</dt><dd>{{ preview.effective_prompt }}</dd></div>
-          <div v-if="preview.negative_prompt"><dt>避免内容</dt><dd>{{ preview.negative_prompt }}</dd></div>
         </dl>
+        <details class="ui-disclosure"><summary>查看本次创作设置</summary><dl><div><dt>画面描述</dt><dd>{{ preview.effective_prompt }}</dd></div><div v-if="preview.negative_prompt"><dt>避免内容</dt><dd>{{ preview.negative_prompt }}</dd></div></dl></details>
         <a v-if="preview.style.source" class="style-source-credit" :href="preview.style.source.url" target="_blank" rel="noreferrer">{{ preview.style.source.name }} {{ preview.style.source.version }} · {{ preview.style.source.license }}</a>
         <p><LockKeyhole :size="15" />{{ preview.confirmation_notice }}</p>
-        <p v-if="!preview.provider_available" class="style-config-warning" role="alert"><AlertTriangle :size="15" />需要先完成 ComfyUI 环境配置。</p>
+        <p v-if="!preview.provider_available" class="style-config-warning" role="alert"><AlertTriangle :size="15" />创作服务尚未准备好，请稍后再试。</p>
         <p v-if="preview.companion && !preview.companion_available" class="style-config-warning" role="alert"><AlertTriangle :size="15" />需要先配置经授权的小曦透明素材。</p>
         <footer class="style-actions">
           <button type="button" class="secondary" @click="emit('edit')">返回修改</button>
@@ -231,7 +229,7 @@ function submitPreview() {
       </div>
 
       <div v-else-if="phase === 'creating' || phase === 'processing'" class="image-style-state" aria-live="polite">
-        <LoaderCircle class="spin" :size="32" /><strong>{{ phase === 'creating' ? '正在创建私有任务' : 'ComfyUI 正在生成' }}</strong><p>可以保持此窗口打开查看结果</p>
+        <LoaderCircle class="spin" :size="32" /><strong>{{ phase === 'creating' ? '正在创建私有任务' : '正在创作这张照片' }}</strong><p>可以保持此窗口打开查看结果</p>
       </div>
 
       <div v-else-if="phase === 'success' && job?.output_url" class="image-style-result">
