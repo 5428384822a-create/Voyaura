@@ -173,7 +173,7 @@ describe('ImageStyleDialog', () => {
 
     const confirm = wrapper.get('button.primary')
     expect(confirm.attributes('disabled')).toBeDefined()
-    expect(wrapper.text()).toContain('需要先完成 ComfyUI 环境配置')
+    expect(wrapper.text()).toContain('创作服务尚未准备好')
   })
 
   it('uses the attributed Minimal Zine recipe with high preservation by default', async () => {

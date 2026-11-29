@@ -43,6 +43,7 @@ class Settings(BaseSettings):
     clamav_port: int = 3310
     ffmpeg_path: str = "ffmpeg"
     ffprobe_path: str = "ffprobe"
+    media_vlog_max_seconds: int = 600
     media_cleanup_interval_seconds: int = 60 * 60
     media_cleanup_batch_size: int = 100
     image_provider: str = "disabled"
@@ -58,6 +59,8 @@ class Settings(BaseSettings):
     comfyui_output_node_id: str = ""
     comfyui_timeout_seconds: int = 300
     comfyui_poll_interval_seconds: float = 1.5
+    comfyui_managed_root: str = ""
+    comfyui_sampler_node_id: str = ""
 
     model_config = SettingsConfigDict(
         env_file=".env",

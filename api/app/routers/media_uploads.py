@@ -9,16 +9,27 @@ from typing import Annotated, Literal, cast
 from fastapi import APIRouter, Depends, Query
 from fastapi import Path as ApiPath
 from sqlalchemy import and_, func, or_, select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, sessionmaker
 
+from app.auth import require_actor_username
 from app.config import settings
 from app.database import get_db
 from app.errors import AppError
 from app.integrations.media_processing import sanitize_image, validate_video_prefix
 from app.integrations.media_queue import MediaJobQueue, get_media_queue
 from app.integrations.media_storage import MediaStorage, get_media_storage
-from app.models import CityMemory, ImageGenerationJob, MediaAsset, MediaMutation
-from app.routers.city_memories import require_memory, require_visited_city
+from app.job_leases import notify
+from app.media_lifecycle import add_cleanup, finish_cleanup, retain_upload_expiry_cleanup
+from app.models import (
+    City,
+    CityMemory,
+    ImageGenerationJob,
+    MediaAsset,
+    MediaMutation,
+    ObjectCleanup,
+    User,
+)
+from app.routers.city_memories import require_memory
 from app.schemas import (
     MediaAssetOut,
     MediaDeleteConfirmOut,
@@ -41,6 +52,7 @@ RETRYABLE_PROCESSING_ERRORS = {
     "MEDIA_SCANNER_UNAVAILABLE",
     "MEDIA_STORAGE_UNAVAILABLE",
     "MEDIA_PROCESSING_ERROR",
+    "MEDIA_WORKER_INTERRUPTED",
 }
 
 MEDIA_RULES: dict[str, dict[str, tuple[str, ...]]] = {
@@ -55,6 +67,16 @@ MEDIA_RULES: dict[str, dict[str, tuple[str, ...]]] = {
         "video/webm": (".webm",),
     },
 }
+
+
+def require_media_owner(db: Session, *, username: str, adcode: str):
+    # Actual records do not require an unrelated "visited city" confirmation.
+    require_actor_username(db, username)
+    user = db.scalar(select(User).where(User.username == username))
+    city = db.scalar(select(City).where(City.adcode == adcode))
+    if user is None or city is None:
+        raise AppError("MEMORY_NOT_FOUND", "找不到媒体所属的记录。", status_code=404)
+    return user, city, None
 
 
 def clean_filename(filename: str) -> str:
@@ -162,14 +184,19 @@ def media_out(asset: MediaAsset, storage: MediaStorage | None = None) -> MediaAs
         scan_status=cast(Literal["clean", "not_scanned"], asset.scan_status),
         thumbnail_url=(
             storage.presigned_get(asset.thumbnail_key, expires)
-            if storage is not None and asset.thumbnail_key
+            if storage is not None and asset.thumbnail_key and not asset.deletion_pending and asset.scan_status == "clean"
             else None
         ),
         content_url=(
-            storage.presigned_get(asset.storage_key, expires) if storage is not None else None
+            storage.presigned_get(asset.storage_key, expires) if storage is not None and not asset.deletion_pending and asset.scan_status == "clean" else None
         ),
         thumbnail_width=asset.thumbnail_width,
         thumbnail_height=asset.thumbnail_height,
+        retention_policy=asset.retention_policy,
+        original_cleanup_status=asset.original_cleanup_status,
+        source_sha256=asset.source_sha256,
+        content_sha256=asset.content_sha256,
+        deletion_pending=asset.deletion_pending,
         created_at=asset.created_at,
     )
 
@@ -261,13 +288,14 @@ def reject_upload(
     asset: MediaAsset,
     error: AppError,
 ) -> None:
-    try:
-        storage.remove(asset.storage_key)
-    except AppError:
-        pass
     asset.upload_status = "failed"
     asset.failure_code = error.code
+    cleanup = add_cleanup(db, user_id=asset.memory.user_id, kind="temporary", target_id=asset.id,
+                          keys=[asset.upload_storage_key or asset.storage_key],
+                          upload_expires_at=aware_utc(asset.upload_expires_at).isoformat() if asset.upload_expires_at else None)
+    cleanup_id = cleanup.id
     db.commit()
+    finish_cleanup(cleanup_id, storage=storage, session_factory=sessionmaker(bind=db.get_bind()))
     raise error
 
 
@@ -281,7 +309,7 @@ def preview_media_upload(
     payload: MediaUploadDraft,
     db: Annotated[Session, Depends(get_db)],
 ) -> MediaUploadPreviewOut:
-    user, city, _ = require_visited_city(db, username=payload.username, adcode=adcode)
+    user, city, _ = require_media_owner(db, username=payload.username, adcode=adcode)
     require_memory(db, user=user, city=city, memory_id=memory_id)
     filename, mime_type, _ = validate_metadata(payload)
     remaining = check_quota(db, user_id=user.id, requested_bytes=payload.byte_size)
@@ -305,7 +333,7 @@ def create_media_upload_intent(
     db: Annotated[Session, Depends(get_db)],
     storage: Annotated[MediaStorage, Depends(get_media_storage)],
 ) -> MediaUploadIntentOut:
-    user, city, _ = require_visited_city(db, username=payload.username, adcode=adcode)
+    user, city, _ = require_media_owner(db, username=payload.username, adcode=adcode)
     memory = require_memory(db, user=user, city=city, memory_id=memory_id)
     filename, mime_type, extension = validate_metadata(payload)
     existing = db.scalar(
@@ -317,7 +345,7 @@ def create_media_upload_intent(
             or existing.kind != payload.kind
             or existing.original_filename != filename
             or existing.mime_type != mime_type
-            or existing.byte_size != payload.byte_size
+            or (existing.source_byte_size or existing.byte_size) != payload.byte_size
         ):
             raise AppError(
                 "MEDIA_UPLOAD_IDEMPOTENCY_CONFLICT",
@@ -368,6 +396,10 @@ def create_media_upload_intent(
         client_request_id=payload.client_request_id,
         kind=payload.kind,
         storage_key=storage_key,
+        upload_storage_key=storage_key,
+        source_byte_size=payload.byte_size,
+        retention_policy="sanitized_only",
+        original_cleanup_status="pending",
         original_filename=filename,
         mime_type=mime_type,
         byte_size=payload.byte_size,
@@ -400,9 +432,13 @@ def complete_media_upload(
     storage: Annotated[MediaStorage, Depends(get_media_storage)],
     queue: Annotated[MediaJobQueue, Depends(get_media_queue)],
 ) -> MediaUploadCompleteOut:
-    user, city, _ = require_visited_city(db, username=payload.username, adcode=adcode)
+    user, city, _ = require_media_owner(db, username=payload.username, adcode=adcode)
     require_memory(db, user=user, city=city, memory_id=memory_id)
     asset = require_asset(db, memory_id=memory_id, asset_id=asset_id, lock=True)
+    if asset.deletion_pending:
+        raise AppError("MEDIA_DELETE_PENDING", "该文件正在删除，请重试删除以核对结果。", status_code=409)
+    if asset.upload_status == "ready" and asset.scan_status != "clean":
+        raise AppError("MEDIA_NOT_SCANNED", "历史文件未安全扫描，请重新选择上传文件；原文件保持不变。", status_code=409)
     if asset.upload_status == "ready":
         return MediaUploadCompleteOut(
             status="existing",
@@ -410,7 +446,7 @@ def complete_media_upload(
             asset=media_out(asset, storage),
         )
     if asset.upload_status == "processing":
-        queue.enqueue(str(asset.id))
+        notify(queue, asset.id)
         return MediaUploadCompleteOut(status="processing", asset_id=asset.id)
     if asset.upload_status == "failed":
         if asset.failure_code in RETRYABLE_PROCESSING_ERRORS:
@@ -418,8 +454,11 @@ def complete_media_upload(
             asset.scan_status = "pending"
             asset.failure_code = None
             asset.processing_error = None
+            asset.work_attempts = 0
+            asset.work_token = None
+            asset.work_expires_at = None
             db.commit()
-            queue.enqueue(str(asset.id))
+            notify(queue, asset.id)
             return MediaUploadCompleteOut(status="processing", asset_id=asset.id)
         raise AppError(
             "MEDIA_UPLOAD_FAILED_STATE",
@@ -464,12 +503,9 @@ def complete_media_upload(
     try:
         if asset.kind == "photo":
             raw = storage.read(asset.storage_key, max_bytes=settings.media_photo_max_bytes)
-            image = sanitize_image(raw, asset.mime_type)
-            storage.replace(asset.storage_key, image.data, content_type=image.mime_type)
-            asset.byte_size = len(image.data)
-            asset.width = image.width
-            asset.height = image.height
-            asset.exif_status = "removed"
+            # Validate format now, retain the real bytes for the scanner/worker.
+            sanitize_image(raw, asset.mime_type)
+            asset.source_sha256 = hashlib.sha256(raw).hexdigest()
         else:
             validate_video_prefix(storage.read_prefix(asset.storage_key), asset.mime_type)
     except AppError as exc:
@@ -488,7 +524,7 @@ def complete_media_upload(
     asset.uploaded_at = datetime.now(UTC)
     db.commit()
     db.refresh(asset)
-    queue.enqueue(str(asset.id))
+    notify(queue, asset.id)
     return MediaUploadCompleteOut(status="processing", asset_id=asset.id)
 
 
@@ -504,7 +540,7 @@ def get_media_processing_status(
     storage: Annotated[MediaStorage, Depends(get_media_storage)],
     username: Annotated[str, Query(min_length=1, max_length=64)] = "AuroraRovella",
 ) -> MediaProcessingStatusOut:
-    user, city, _ = require_visited_city(db, username=username, adcode=adcode)
+    user, city, _ = require_media_owner(db, username=username, adcode=adcode)
     require_memory(db, user=user, city=city, memory_id=memory_id)
     asset = require_asset(db, memory_id=memory_id, asset_id=asset_id)
     status = asset.upload_status
@@ -515,7 +551,7 @@ def get_media_processing_status(
         failure_code=asset.failure_code,
         failure_message=asset.processing_error,
         retryable=asset.failure_code in RETRYABLE_PROCESSING_ERRORS,
-        asset=media_out(asset, storage) if status == "ready" else None,
+        asset=media_out(asset, storage) if status == "ready" and asset.scan_status == "clean" and not asset.deletion_pending else None,
     )
 
 
@@ -525,14 +561,14 @@ def list_media_tasks(
     db: Annotated[Session, Depends(get_db)],
     username: Annotated[str, Query(min_length=1, max_length=64)] = "AuroraRovella",
 ) -> MediaTaskListOut:
-    user, city, _ = require_visited_city(db, username=username, adcode=adcode)
+    user, city, _ = require_media_owner(db, username=username, adcode=adcode)
     rows = db.execute(
         select(MediaAsset, CityMemory.title)
         .join(CityMemory, MediaAsset.memory_id == CityMemory.id)
         .where(
             CityMemory.user_id == user.id,
             CityMemory.city_id == city.id,
-            MediaAsset.upload_status != "ready",
+            or_(MediaAsset.upload_status != "ready", MediaAsset.deletion_pending.is_(True), MediaAsset.scan_status != "clean"),
         )
         .order_by(MediaAsset.created_at.desc())
     ).all()
@@ -550,8 +586,9 @@ def list_media_tasks(
                     Literal["pending", "processing", "failed"], asset.upload_status
                 ),
                 scan_status=asset.scan_status,
+                deletion_pending=asset.deletion_pending,
                 failure_code=asset.failure_code,
-                failure_message=asset.processing_error,
+                failure_message=asset.processing_error or ("历史文件未经安全扫描，请重新上传。" if asset.scan_status == "not_scanned" else None),
                 retryable=asset.failure_code in RETRYABLE_PROCESSING_ERRORS,
                 expired=(
                     asset.upload_status == "pending"
@@ -577,7 +614,7 @@ def preview_media_delete(
     payload: MediaDeleteDraft,
     db: Annotated[Session, Depends(get_db)],
 ) -> MediaDeletePreviewOut:
-    user, city, _ = require_visited_city(db, username=payload.username, adcode=adcode)
+    user, city, _ = require_media_owner(db, username=payload.username, adcode=adcode)
     memory = require_memory(db, user=user, city=city, memory_id=memory_id)
     asset = require_asset(db, memory_id=memory.id, asset_id=asset_id)
     ensure_asset_deletable(asset)
@@ -590,6 +627,9 @@ def preview_media_delete(
         kind=asset.kind,
         original_filename=asset.original_filename,
         byte_size=asset.byte_size,
+        generated_count=db.scalar(select(func.count(ImageGenerationJob.id)).where(ImageGenerationJob.source_asset_id == asset.id)) or 0,
+        deletion_pending=asset.deletion_pending,
+        cleanup_status=db.scalar(select(ObjectCleanup.status).where(ObjectCleanup.kind == "asset", ObjectCleanup.target_id == asset.id)),
         upload_status=cast(Literal["pending", "ready", "failed"], asset.upload_status),
     )
 
@@ -606,7 +646,7 @@ def confirm_media_delete(
     db: Annotated[Session, Depends(get_db)],
     storage: Annotated[MediaStorage, Depends(get_media_storage)],
 ) -> MediaDeleteConfirmOut:
-    user, city, _ = require_visited_city(db, username=payload.username, adcode=adcode)
+    user, city, _ = require_media_owner(db, username=payload.username, adcode=adcode)
     payload_hash = media_delete_hash(memory_id, asset_id)
     mutation = matching_media_mutation(
         db,
@@ -634,28 +674,28 @@ def confirm_media_delete(
         memory_id=memory.id,
         city_adcode=city.adcode,
     )
-    generated_jobs = db.scalars(
-        select(ImageGenerationJob).where(ImageGenerationJob.source_asset_id == asset.id)
-    ).all()
-    for generated_job in generated_jobs:
-        if generated_job.output_storage_key:
-            storage.remove(generated_job.output_storage_key)
-        db.delete(generated_job)
-    if asset.thumbnail_key:
-        storage.remove(asset.thumbnail_key)
-    storage.remove(asset.storage_key)
-    db.add(
-        MediaMutation(
-            user_id=user.id,
-            city_id=city.id,
-            target_memory_id=memory.id,
-            target_asset_id=asset.id,
-            client_request_id=payload.client_request_id,
-            operation="delete",
-            payload_hash=payload_hash,
-            response_snapshot=response.model_dump(mode="json"),
-        )
-    )
-    db.delete(asset)
+    generated_jobs = db.scalars(select(ImageGenerationJob).where(ImageGenerationJob.source_asset_id == asset.id).with_for_update()).all()
+    if any(job.status in {"running", "unknown"} or job.work_token is not None for job in generated_jobs):
+        raise AppError("MEDIA_IMAGE_ACTIVE", "关联创作仍在执行或结果待核对，请先查询执行结果。", status_code=409)
+    keys = [asset.storage_key, asset.upload_storage_key, asset.thumbnail_key]
+    provider_files = []
+    for job in generated_jobs:
+        job.deletion_pending = True
+        keys.append(job.output_storage_key)
+        provider_files.extend((job.provider_metadata or {}).get("provider_files", []))
+    cleanup = add_cleanup(db, user_id=user.id, kind="asset", target_id=asset.id, keys=keys,
+                          city_id=str(city.id), memory_id=str(memory.id), adcode=city.adcode,
+                          payload_hash=payload_hash, provider_files=provider_files,
+                          provider_jobs=[job.provider_job_id for job in generated_jobs if job.provider == "comfyui" and job.provider_job_id and (job.provider_metadata or {}).get("workflow_sha256")])
+    if cleanup.client_request_id and cleanup.client_request_id != payload.client_request_id:
+        # A new button press resumes the same deletion, never creates a second operation.
+        payload.client_request_id = cleanup.client_request_id
+    cleanup.client_request_id = payload.client_request_id
+    retain_upload_expiry_cleanup(db, asset, user.id)
+    asset.deletion_pending = True
+    cleanup_id = cleanup.id
     db.commit()
+    result = finish_cleanup(cleanup_id, storage=storage, session_factory=sessionmaker(bind=db.get_bind()), retry=True)
+    if result != "succeeded":
+        raise AppError("MEDIA_DELETE_PENDING", "部分文件尚未删除；删除意图已保留，可再次重试。", status_code=503, retryable=True)
     return response

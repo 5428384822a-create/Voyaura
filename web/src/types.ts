@@ -268,6 +268,11 @@ export interface MemoryMediaAsset {
   duration_seconds: number | null
   visibility: 'private'
   upload_status: 'ready'
+  retention_policy?: string
+  original_cleanup_status?: string
+  source_sha256?: string | null
+  content_sha256?: string | null
+  deletion_pending?: boolean
   exif_status: 'removed' | 'not_applicable'
   scan_status: 'clean' | 'not_scanned'
   thumbnail_url: string | null
@@ -414,7 +419,8 @@ export interface MediaTaskItem {
   kind: 'photo' | 'vlog'
   original_filename: string
   byte_size: number
-  upload_status: 'pending' | 'processing' | 'failed'
+  upload_status: 'pending' | 'processing' | 'failed' | 'ready'
+  deletion_pending?: boolean
   scan_status: 'not_scanned' | 'pending' | 'scanning' | 'clean' | 'infected' | 'error'
   failure_code: string | null
   failure_message: string | null
@@ -443,6 +449,9 @@ export interface MediaDeletePreview {
   original_filename: string
   byte_size: number
   upload_status: 'pending' | 'ready' | 'failed'
+  generated_count?: number
+  cleanup_status?: string | null
+  deletion_pending?: boolean
   confirmation_notice: string
 }
 
@@ -541,6 +550,7 @@ export interface ImageJobDraft {
 
 export interface ImageJobCreateDraft extends ImageJobDraft {
   client_request_id: string
+  allow_source_processing?: boolean
 }
 
 export interface ImageJobPreview {
@@ -567,7 +577,7 @@ export interface ImageJobPreview {
 
 export interface ImageJob {
   id: string
-  status: 'queued' | 'running' | 'succeeded' | 'failed'
+  status: 'queued' | 'running' | 'succeeded' | 'failed' | 'unknown'
   source_asset_id: string
   source_filename: string
   source_url: string | null
@@ -579,6 +589,9 @@ export interface ImageJob {
   style_id: string
   provider: string
   provider_job_id: string | null
+  source_snapshot?: Record<string, unknown>
+  output_sha256?: string | null
+  deletion_pending?: boolean
   prompt: string
   negative_prompt: string | null
   preservation_level: ImagePreservationLevel

@@ -18,6 +18,7 @@ import {
   ApiClientError,
   confirmImageJobDelete,
   getImageJobs,
+  reconcileImageJob,
   getImageStyles,
   previewImageJobDelete,
   setImageJobFavorite,
@@ -72,6 +73,7 @@ const statusText: Record<ImageJob['status'], string> = {
   running: '正在生成',
   succeeded: '生成完成',
   failed: '生成失败',
+  unknown: '结果待核对',
 }
 const captionLayoutLabels = {
   archive_band: '档案横带',
@@ -139,6 +141,12 @@ function schedulePoll() {
 async function showAllJobs() {
   favoriteOnly.value = false
   await loadJobs()
+}
+
+async function reconcile(job: ImageJob) {
+  error.value = null
+  try { await reconcileImageJob(job.id); await loadJobs(true) }
+  catch (value) { error.value = asError(value) }
 }
 
 async function toggleFavorite(job: ImageJob) {
@@ -237,7 +245,7 @@ onBeforeUnmount(() => {
             </div>
 
             <h1>影像创作<span class="studio-title-dot">。</span></h1>
-            <p>从自己的照片出发，原片与每一次创作，都有来处。</p>
+            <p>从自己的照片出发，源图与每一次创作，都有来处。</p>
           </div>
           <UiButton variant="primary"
             v-if="jobs.length || loading || error || favoriteOnly"
@@ -319,7 +327,7 @@ onBeforeUnmount(() => {
           </figure>
           <div class="studio-start-copy">
             <h2>选一张照片，<br />留住旅途的光。</h2>
-            <p>从城市记忆中选择自己的照片，原片与创作分别保留。</p>
+            <p>从城市记忆中选择自己的照片，处理后源图与创作分别保留。</p>
             <UiButton variant="primary" class="studio-pick-source" type="button" @click="emit('memories')">
               <Camera :size="17" />从旅行记忆选照片<ArrowRight :size="16" />
             </UiButton>
@@ -388,6 +396,7 @@ onBeforeUnmount(() => {
                 {{ selectedJob.failure_message }}
               </p>
               <p v-else>以实际任务状态为准，可以稍后回来查看。</p>
+              <UiButton v-if="selectedJob.status === 'unknown'" variant="primary" @click="reconcile(selectedJob)">查询执行结果</UiButton>
             </div>
           </section>
           <aside v-if="selectedJob" class="studio-inspector">
@@ -412,7 +421,7 @@ onBeforeUnmount(() => {
               </button>
             </div>
             <section class="studio-source-card">
-              <span><Camera :size="15" />原始照片</span
+              <span><Camera :size="15" />处理后源图</span
               ><strong>{{ selectedJob.source_filename }}</strong>
               <p>
                 {{ selectedJob.city_name }} · {{ selectedJob.memory_title }}
@@ -422,8 +431,9 @@ onBeforeUnmount(() => {
                 :href="selectedJob.source_url"
                 target="_blank"
                 rel="noopener"
-                >查看原片<ArrowRight :size="13"
+                >查看源图<ArrowRight :size="13"
               /></a>
+              <a v-if="selectedJob.source_snapshot?.trip_id" :href="`/journey/stories?trip=${encodeURIComponent(String(selectedJob.source_snapshot.trip_id))}&record=${encodeURIComponent(selectedJob.memory_id)}`">回到这条旅行记录<ArrowRight :size="13" /></a>
             </section>
             <dl class="studio-meta">
               <div>
@@ -446,11 +456,11 @@ onBeforeUnmount(() => {
                 </dd>
               </div>
               <div>
-                <dt>原图保真</dt>
+                <dt>画面保留程度</dt>
                 <dd>
                   {{
                     selectedJob.preservation_level === 'high'
-                      ? '高保真'
+                      ? '优先保留画面'
                       : '平衡'
                   }}
                 </dd>
@@ -541,7 +551,7 @@ onBeforeUnmount(() => {
               ><button
                 type="button"
                 class="delete"
-                :disabled="selectedJob.status === 'running'"
+                :disabled="selectedJob.status === 'running' || selectedJob.status === 'unknown'"
                 @click="openDelete(selectedJob)"
               >
                 <Trash2 :size="16" />删除作品

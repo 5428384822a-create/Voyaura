@@ -11,7 +11,7 @@ describe('ImageCompareSlider', () => {
       },
     })
 
-    const slider = wrapper.get('input[aria-label="拖动比较原图和生成图"]')
+    const slider = wrapper.get('input[aria-label="拖动比较源图和生成图"]')
     expect(wrapper.get('.compare-divider').attributes('style')).toContain('50%')
     await slider.setValue('72')
     expect(wrapper.get('.compare-divider').attributes('style')).toContain('72%')

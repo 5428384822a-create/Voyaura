@@ -74,7 +74,8 @@ class WindowsDefenderScanner(MediaScanner):
         output = f"{result.stdout}\n{result.stderr}".lower()
         if result.returncode == 0 and "found no threats" in output:
             return ScanResult(infected=False)
-        if result.returncode == 2 or "found threat" in output or "threat detected" in output:
+        # Exit 2 also covers service errors. Only explicit detection proves infection.
+        if "found threat" in output or "threat detected" in output:
             return ScanResult(infected=True, threat_name="Windows Defender detection")
         raise AppError(
             "MEDIA_SCANNER_UNAVAILABLE",

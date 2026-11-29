@@ -1,0 +1,62 @@
+[
+  {
+    "file": ".local\\tools\\redis\\msys-2.0.dll",
+    "sha256": "cfe7bd8e8b36b851bdf788b95dd2b2a0beec5ebf83b579fdec480445f5919545",
+    "source": "existing Voyaura public tool binary; configuration and data excluded"
+  },
+  {
+    "file": ".local\\tools\\redis\\msys-crypto-3.dll",
+    "sha256": "318a5ff40425f08f2b740649f9afe40b28af270c70a2253df924aaee49bc2548",
+    "source": "existing Voyaura public tool binary; configuration and data excluded"
+  },
+  {
+    "file": ".local\\tools\\redis\\msys-gcc_s-seh-1.dll",
+    "sha256": "59b816ee2880c2140ac8d7726f59e4e7435e309f272a80fd590d3130215f77f5",
+    "source": "existing Voyaura public tool binary; configuration and data excluded"
+  },
+  {
+    "file": ".local\\tools\\redis\\msys-ssl-3.dll",
+    "sha256": "a0c446ad917eeae3e448100a30019cdcaa3caa069b7f3a86436594ab6f16c60a",
+    "source": "existing Voyaura public tool binary; configuration and data excluded"
+  },
+  {
+    "file": ".local\\tools\\redis\\msys-stdc++-6.dll",
+    "sha256": "be5745a191d1fa4813ac662f550bc48c568ee63915829a20ada4e1be7f625fdc",
+    "source": "existing Voyaura public tool binary; configuration and data excluded"
+  },
+  {
+    "file": ".local\\tools\\redis\\README.md",
+    "sha256": "d0fbd5bf93da85e54303b160b7f27e7b54ccb62275a26131a7ef77ad6a0b52f9",
+    "source": "existing Voyaura public tool binary; configuration and data excluded"
+  },
+  {
+    "file": ".local\\tools\\redis\\README.zh_CN.md",
+    "sha256": "019e5d0d4f3590e47314a92e1d4ed46b6b40fd8fbbe7024647028be31f7a2a40",
+    "source": "existing Voyaura public tool binary; configuration and data excluded"
+  },
+  {
+    "file": ".local\\tools\\redis\\redis-cli.exe",
+    "sha256": "30a52493ada5d509d5b5d50ddfbe2cf1c909c29690479241806021f121418041",
+    "source": "existing Voyaura public tool binary; configuration and data excluded"
+  },
+  {
+    "file": ".local\\tools\\redis\\redis-server.exe",
+    "sha256": "5bc44512f4ff7828f0d65e59ad712c1b66f692c4f827c966123d3ece4ec5945c",
+    "source": "existing Voyaura public tool binary; configuration and data excluded"
+  },
+  {
+    "file": ".local\\tools\\minio\\minio.exe",
+    "sha256": "af709e6ba68488404e85acdd22a3030d0f5e56a108d4b27d744f18ceb50861b4",
+    "source": "existing Voyaura public tool binary; configuration and data excluded"
+  },
+  {
+    "file": ".local\\tools\\ffmpeg\\ffmpeg.exe",
+    "sha256": "3256173f3f8bffd7df12227c68adf68025edb1832273a9530688a7bb1ed8edec",
+    "source": "existing Voyaura public tool binary; configuration and data excluded"
+  },
+  {
+    "file": ".local\\tools\\ffmpeg\\ffprobe.exe",
+    "sha256": "f0d36ecbbdd3bcfac3efa078c96c7271c2e68b3810595552ac3b7f17e9a65c52",
+    "source": "existing Voyaura public tool binary; configuration and data excluded"
+  }
+]

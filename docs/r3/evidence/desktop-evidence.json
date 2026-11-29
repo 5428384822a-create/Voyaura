@@ -1,0 +1,21 @@
+{
+  "type": "actual-local-services",
+  "trip_id": "70b9262c-b82c-42a5-8b83-0cdd3e3e1a6e",
+  "record_id": "b5f33049-8893-4713-b77f-2cc5d690ae3f",
+  "asset_id": "f5805a70-8ba2-4be3-9cd7-1239a392f116",
+  "provider_job_id": "47156760-350f-4036-8b4b-9ade2f8e81a3",
+  "source_sha256": "010ceee5c78a72e165cf437cdb1275a8c3bd363a93243e8b5320692708c69208",
+  "content_sha256": "e788ac186a546f5de77b7faa62314e0c3a41c35eab307e95f8aa59987a442617",
+  "output_sha256": "be5f71fbdc5d64bc1522f182891d748c294ff51b2259b35f893e2f041a561f82",
+  "model_names": [
+    "v1-5-pruned-emaonly-fp16.safetensors"
+  ],
+  "generation_seconds": 12.873,
+  "private_unsigned_status": 403,
+  "deleted_source_status": 404,
+  "deleted_output_status": 404,
+  "video_playback": true,
+  "all_remote_requests": [],
+  "browser_errors": [],
+  "input_notice": "Public Takashishin West Lake photo (CC BY 4.0), synthetic EXIF and 1.2s MP4; software test only."
+}

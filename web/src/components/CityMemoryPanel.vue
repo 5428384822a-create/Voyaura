@@ -111,6 +111,8 @@ function formatDate(value: string): string {
 }
 
 function mediaTaskLabel(task: MediaTaskItem): string {
+  if (task.deletion_pending) return '删除待核对'
+  if (task.upload_status === 'ready' && task.scan_status !== 'clean') return '历史文件未安全扫描'
   if (task.upload_status === 'processing') return '安全处理中'
   if (task.upload_status === 'failed') return '处理失败'
   return task.expired ? '上传已过期' : '等待上传完成'

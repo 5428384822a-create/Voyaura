@@ -8,6 +8,7 @@ import {
   watch,
 } from "vue";
 import { ArrowLeft, BookOpen, MapPin, Plus, RefreshCw } from "lucide-vue-next";
+import RecordMediaPanel from "../components/RecordMediaPanel.vue";
 import UiButton from "../components/UiButton.vue";
 import { getTrip } from "../api/trips";
 import {
@@ -36,6 +37,7 @@ import {
 import type { TripDetail } from "../types";
 import { ApiClientError } from "../api/client";
 
+const mediaRecord = ref<string | null>(null);
 const props = defineProps<{
   tripId: string;
   initialRunId?: string;
@@ -572,6 +574,12 @@ async function openSource(id: string) {
                   <UiButton
                     variant="tertiary"
                     :disabled="working"
+                    :aria-label="`查看照片与 Vlog：${record.title}`"
+                    @click="mediaRecord = record.id"
+                    >照片与 Vlog</UiButton
+                  ><UiButton
+                    variant="tertiary"
+                    :disabled="working"
                     :aria-label="`编辑记录：${record.title}`"
                     @click="beginRecord(record)"
                     >编辑</UiButton
@@ -586,6 +594,7 @@ async function openSource(id: string) {
               </footer>
             </li>
           </ol>
+          <RecordMediaPanel v-if="mediaRecord" :key="mediaRecord" :trip-id="tripId" :record-id="mediaRecord" @close="mediaRecord = null" @changed="loadRecords(); emit('changed')" />
           <nav
             v-if="total > 20"
             class="r2-pagination"
@@ -749,7 +758,7 @@ async function openSource(id: string) {
               v-if="preview.operation === 'delete' && preview.media_count"
               class="r2-alert"
             >
-              仍有{{ preview.media_count }}份媒体。请先在城市记忆中删除媒体。
+              仍有{{ preview.media_count }}份媒体。请先通过记录下的「照片与 Vlog」确认删除媒体。
             </p>
             <p
               v-if="

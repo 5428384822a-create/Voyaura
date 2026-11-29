@@ -1,0 +1,11 @@
+{
+  "type": "actual-local-services",
+  "browser_exit_code": 0,
+  "production_build": true,
+  "bucket": "voyaura-r3-test-e17e7d4ec8dc40b3",
+  "personal_database_used": false,
+  "public_photo": "web/public/discover/hangzhou.webp",
+  "photographer": "Takashishin",
+  "license": "CC BY 4.0",
+  "note": "Public source and explicitly synthetic video/metadata; no actual personal trip is claimed."
+}

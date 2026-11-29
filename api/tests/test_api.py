@@ -667,6 +667,7 @@ def test_city_memory_detail_and_map_stats_use_real_records() -> None:
                 MediaAsset(
                     kind="photo",
                     storage_key="tests/guangzhou/photo.jpg",
+                    scan_status="clean",
                     original_filename="photo.jpg",
                     mime_type="image/jpeg",
                     byte_size=1024,
@@ -676,6 +677,7 @@ def test_city_memory_detail_and_map_stats_use_real_records() -> None:
                 MediaAsset(
                     kind="vlog",
                     storage_key="tests/guangzhou/vlog.mp4",
+                    scan_status="clean",
                     original_filename="vlog.mp4",
                     mime_type="video/mp4",
                     byte_size=4096,
@@ -942,9 +944,11 @@ def test_photo_upload_is_scanned_and_creates_private_thumbnail() -> None:
     assert completed.json()["status"] == "processing"
     assert completed.json()["asset"] is None
     assert fake_media_queue.jobs == [asset_id]
-    sanitized = fake_media_storage.objects[fake_media_storage.last_key][0]
-    with Image.open(BytesIO(sanitized)) as result:
-        assert len(result.getexif()) == 0
+    # R3 scans the actual uploaded bytes before deriving the private image.
+    raw_key = fake_media_storage.last_key
+    assert fake_media_storage.objects[raw_key][0] == original
+    with Image.open(BytesIO(original)) as raw_image:
+        assert len(raw_image.getexif()) == 1
 
     assert process_media_asset(
         asset_id,
@@ -963,6 +967,14 @@ def test_photo_upload_is_scanned_and_creates_private_thumbnail() -> None:
     assert status.json()["asset"]["exif_status"] == "removed"
     assert status.json()["asset"]["width"] == 32
     assert status.json()["asset"]["height"] == 24
+    assert status.json()["asset"]["source_sha256"] == hashlib.sha256(original).hexdigest()
+    assert raw_key not in fake_media_storage.objects
+    with TestingSession() as db:
+        ready = db.get(MediaAsset, uuid.UUID(asset_id))
+        sanitized = fake_media_storage.objects[ready.storage_key][0]
+    with Image.open(BytesIO(sanitized)) as clean_image:
+        assert len(clean_image.getexif()) == 0
+    assert status.json()["asset"]["content_sha256"] == hashlib.sha256(sanitized).hexdigest()
     assert status.json()["asset"]["thumbnail_width"] == 32
     assert status.json()["asset"]["thumbnail_height"] == 24
     assert "thumbnail.webp" in status.json()["asset"]["thumbnail_url"]
@@ -1293,6 +1305,7 @@ def test_image_job_preview_is_read_only_and_reports_missing_provider() -> None:
         json={
             "username": "AuroraRovella",
             "source_asset_id": asset_id,
+        "allow_source_processing": True,
             "style_id": "retro_film",
             "prompt": "珠江夜景",
             "negative_prompt": "blurry",
@@ -1304,6 +1317,7 @@ def test_image_job_preview_is_read_only_and_reports_missing_provider() -> None:
             "username": "AuroraRovella",
             "client_request_id": str(uuid.uuid4()),
             "source_asset_id": asset_id,
+        "allow_source_processing": True,
             "style_id": "retro_film",
             "prompt": "珠江夜景",
             "negative_prompt": "blurry",
@@ -1314,6 +1328,7 @@ def test_image_job_preview_is_read_only_and_reports_missing_provider() -> None:
         json={
             "username": "AuroraRovella",
             "source_asset_id": asset_id,
+        "allow_source_processing": True,
             "style_id": "minimal_zine_poster",
             "prompt": "珠江边没有寄出的明信片",
             "negative_prompt": None,
@@ -1376,6 +1391,7 @@ def test_image_job_is_idempotent_and_worker_stores_private_output() -> None:
         "username": "AuroraRovella",
         "client_request_id": str(uuid.uuid4()),
         "source_asset_id": asset_id,
+        "allow_source_processing": True,
         "style_id": "retro_film",
         "prompt": "珠江夜景",
         "negative_prompt": "blurry",
@@ -1458,6 +1474,7 @@ def test_xiaoxi_photo_job_requires_an_authorized_asset() -> None:
             json={
                 "username": "AuroraRovella",
                 "source_asset_id": asset_id,
+        "allow_source_processing": True,
                 "style_id": "retro_film",
                 "prompt": "",
                 "negative_prompt": None,
@@ -1472,6 +1489,7 @@ def test_xiaoxi_photo_job_requires_an_authorized_asset() -> None:
                 "username": "AuroraRovella",
                 "client_request_id": str(uuid.uuid4()),
                 "source_asset_id": asset_id,
+        "allow_source_processing": True,
                 "style_id": "retro_film",
                 "prompt": "",
                 "negative_prompt": None,
@@ -1590,6 +1608,7 @@ def test_image_job_history_favorite_and_idempotent_delete() -> None:
                 "username": "AuroraRovella",
                 "client_request_id": str(uuid.uuid4()),
                 "source_asset_id": asset_id,
+        "allow_source_processing": True,
                 "style_id": "retro_film",
                 "prompt": "珠江夜景",
                 "negative_prompt": "blurry",
@@ -1665,6 +1684,7 @@ def test_image_job_delete_rejects_running_job_and_request_id_conflicts() -> None
                 "username": "AuroraRovella",
                 "client_request_id": str(uuid.uuid4()),
                 "source_asset_id": first_asset_id,
+        "allow_source_processing": True,
                 "style_id": "retro_film",
                 "prompt": "",
                 "negative_prompt": None,
@@ -1677,6 +1697,7 @@ def test_image_job_delete_rejects_running_job_and_request_id_conflicts() -> None
                 "username": "AuroraRovella",
                 "client_request_id": str(uuid.uuid4()),
                 "source_asset_id": second_asset_id,
+        "allow_source_processing": True,
                 "style_id": "retro_film",
                 "prompt": "",
                 "negative_prompt": None,

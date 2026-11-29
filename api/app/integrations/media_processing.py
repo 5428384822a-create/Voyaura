@@ -103,6 +103,25 @@ def validate_video_prefix(data: bytes, expected_mime_type: str) -> None:
         )
 
 
+def transcode_private_video(source_path: str, output_path: str, *, ffmpeg_path: str,
+                            ffprobe_path: str, max_seconds: int = 600) -> None:
+    try:
+        probe = subprocess.run([ffprobe_path, "-v", "error", "-show_entries", "format=duration",
+                                "-of", "json", source_path], capture_output=True, text=True, timeout=30, check=True, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        duration = float(json.loads(probe.stdout)["format"]["duration"])
+        if not math.isfinite(duration) or duration <= 0 or duration > max_seconds:
+            raise AppError("MEDIA_VIDEO_DURATION_LIMIT", f"短视频需在{max_seconds // 60}分钟以内。", status_code=422)
+        subprocess.run([ffmpeg_path, "-nostdin", "-v", "error", "-i", source_path,
+            "-map", "0:v:0", "-map", "0:a:0?", "-map_metadata", "-1",
+            "-vf", "scale=w='trunc(min(1920,iw)/2)*2':h=-2", "-c:v", "libx264", "-preset", "veryfast",
+            "-crf", "23", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "128k",
+            "-movflags", "+faststart", "-y", output_path], capture_output=True, timeout=900, check=True, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    except AppError:
+        raise
+    except (OSError, ValueError, KeyError, subprocess.SubprocessError) as error:
+        raise AppError("MEDIA_VIDEO_PROCESSING_FAILED", "视频转换尚未完成，请核对文件和处理服务后重试。", status_code=503, retryable=True) from error
+
+
 def create_photo_thumbnail(source_path: str, output_path: str) -> DerivedMedia:
     try:
         with Image.open(source_path) as source:

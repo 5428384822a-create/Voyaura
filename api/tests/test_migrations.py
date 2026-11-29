@@ -33,10 +33,10 @@ def test_real_migration_chain_reaches_single_head(tmp_path: Path, start: str | N
     migrate(database, "head")
     with sqlite3.connect(database) as db:
         tables = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
-        assert {"users", "city_memories", "media_assets", "agent_runs", "agent_artifacts", "trips", "trip_versions"} <= tables
+        assert {"users", "city_memories", "media_assets", "agent_runs", "agent_artifacts", "trips", "trip_versions", "object_cleanups"} <= tables
         assert (
             db.execute("SELECT version_num FROM alembic_version").fetchone()[0]
-            == "0017_trip_memories"
+            == "0018_reliable_media"
         )
         assert db.execute("SELECT COUNT(*) FROM city_visits").fetchone()[0] == 0
         assert db.execute("SELECT COUNT(*) FROM city_memories").fetchone()[0] == 0

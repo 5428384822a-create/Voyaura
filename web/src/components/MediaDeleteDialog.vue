@@ -4,7 +4,7 @@ import { AlertTriangle, Camera, Check, Film, LoaderCircle, Trash2, X } from 'luc
 import type { AppErrorInfo, MediaDeletePreview, VisitedCity } from '../types'
 
 defineProps<{
-  city: VisitedCity
+  city: Pick<VisitedCity, 'adcode' | 'name_zh'>
   phase: 'loading' | 'preview' | 'deleting' | 'success' | 'error'
   preview: MediaDeletePreview | null
   error: AppErrorInfo | null
@@ -43,6 +43,7 @@ function formatBytes(bytes: number): string {
         <small>{{ preview.memory_title }} · {{ preview.city_name }}</small>
         <h3>{{ preview.original_filename }}</h3>
         <p>{{ formatBytes(preview.byte_size) }} · {{ preview.kind === 'photo' ? '照片' : 'Vlog' }}</p>
+        <p v-if="preview.generated_count">同时删除 {{ preview.generated_count }} 份关联创作作品。</p>
         <p>{{ preview.confirmation_notice }}</p>
         <div class="memory-composer-actions">
           <button type="button" class="secondary" @click="emit('cancel')">保留文件</button>
@@ -62,6 +63,7 @@ function formatBytes(bytes: number): string {
         <strong>{{ error.message }}</strong>
         <code>{{ error.code }}</code>
         <small v-if="error.requestId">请求编号：{{ error.requestId }}</small>
+        <UiButton v-if="error.retryable && (error.code === 'MEDIA_DELETE_PENDING')" variant="destructive" @click="emit('confirm')">重试删除</UiButton>
         <button type="button" @click="emit('cancel')">关闭</button>
       </div>
     </section>

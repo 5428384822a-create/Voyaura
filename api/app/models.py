@@ -201,6 +201,17 @@ class MediaAsset(Base):
     processed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
+    upload_storage_key: Mapped[str | None] = mapped_column(String(512), nullable=True)
+    source_byte_size: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    source_sha256: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    content_sha256: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    retention_policy: Mapped[str] = mapped_column(String(32), default="legacy_processed", server_default="legacy_processed")
+    original_cleanup_status: Mapped[str] = mapped_column(String(24), default="not_applicable", server_default="not_applicable")
+    work_token: Mapped[uuid.UUID | None] = mapped_column(nullable=True)
+    work_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    work_attempts: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    deletion_pending: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+
     memory: Mapped[CityMemory] = relationship(back_populates="media_assets")
 
 
@@ -266,6 +277,34 @@ class ImageGenerationJob(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+    work_token: Mapped[uuid.UUID | None] = mapped_column(nullable=True)
+    work_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    work_attempts: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    submission_started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    source_snapshot: Mapped[dict] = mapped_column(JSON, default=dict, server_default="{}")
+    output_sha256: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    deletion_pending: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+
+
+class ObjectCleanup(Base):
+    """Durable deletion intent; target rows may disappear only after object deletion succeeds."""
+    __tablename__ = "object_cleanups"
+    __table_args__ = (UniqueConstraint("kind", "target_id", name="uq_cleanup_kind_target"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    kind: Mapped[str] = mapped_column(String(24))
+    target_id: Mapped[uuid.UUID] = mapped_column(index=True)
+    client_request_id: Mapped[uuid.UUID | None] = mapped_column(nullable=True)
+    payload: Mapped[dict] = mapped_column(JSON)
+    status: Mapped[str] = mapped_column(String(24), default="queued", index=True)
+    work_token: Mapped[uuid.UUID | None] = mapped_column(nullable=True)
+    work_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    work_attempts: Mapped[int] = mapped_column(Integer, default=0)
+    last_error: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
 class ImageJobMutation(Base):

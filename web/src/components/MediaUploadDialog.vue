@@ -23,8 +23,8 @@ import type {
 } from '../types'
 
 const props = defineProps<{
-  city: VisitedCity
-  memory: CityMemoryItem
+  city: Pick<VisitedCity, 'adcode' | 'name_zh'>
+  memory: Pick<CityMemoryItem, 'title'>
   phase: 'selecting' | 'preview' | 'uploading' | 'processing' | 'success' | 'error'
   file: File | null
   preview: MediaUploadPreview | null
@@ -178,14 +178,14 @@ function formatBytes(bytes: number): string {
       <div v-else-if="phase === 'processing'" class="media-upload-state" aria-live="polite">
         <LoaderCircle class="spin" :size="31" />
         <strong>正在安全扫描并生成预览</strong>
-        <p>图片缩略图或视频封面完成后，文件才会加入城市记忆。</p>
+        <p>图片缩略图或视频封面完成后，文件才会显示在这条记录中。</p>
       </div>
 
       <div v-else-if="phase === 'success'" class="media-upload-state success" aria-live="polite">
         <span><Check :size="28" /></span>
-        <strong>媒体已经加入城市记忆</strong>
-        <p>原文件保持私有，城市统计已经更新。</p>
-        <button type="button" class="primary" @click="emit('cancel')">回到城市档案</button>
+        <strong>媒体已经加入这条记录</strong>
+        <p>已保留去元数据的私有副本；原始上传暂存会清理。</p>
+        <button type="button" class="primary" @click="emit('cancel')">返回记录</button>
       </div>
 
       <div v-else-if="phase === 'error' && error" class="media-upload-state error" role="alert">
