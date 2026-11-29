@@ -16,6 +16,7 @@ vi.mock('../api/agent', () => ({
   editAgentDraft: vi.fn(),
   previewAgentConfirmation: vi.fn(),
   confirmAgentRun: vi.fn(),
+  sendCompanionMessage: vi.fn(),
 }))
 vi.mock('../api/poi', () => ({ searchAttractions: vi.fn() }))
 const fixture = (): AgentRun => ({
@@ -89,7 +90,10 @@ function wideScreen() {
     },
   }
 }
-afterEach(() => vi.unstubAllGlobals())
+afterEach(() => {
+  vi.unstubAllGlobals()
+  vi.unstubAllEnvs()
+})
 beforeEach(() => {
   vi.resetAllMocks()
   vi.mocked(api.getAgentCapabilities).mockResolvedValue({
@@ -104,6 +108,36 @@ beforeEach(() => {
   vi.mocked(api.createAgentRun).mockResolvedValue(fixture())
 })
 describe('小曦工作流交互边界（明确测试替身）', () => {
+  it('旅行对话保留模型授权边界，规划建议不会自动创建或保存行程', async () => {
+    vi.mocked(api.sendCompanionMessage).mockResolvedValue({
+      text: '可以把这个想法带进路线。',
+      planning_request: '想去广州的博物馆',
+      source: 'local',
+    })
+    const wrapper = mount(AgentWorkspace)
+    await flushPromises()
+    await wrapper.find('[aria-label="旅行对话"]').setValue('想去广州的博物馆')
+    await wrapper.find('.xiaoxi-travel-chat-form').trigger('submit')
+    await flushPromises()
+    expect(api.sendCompanionMessage).toHaveBeenCalledWith(expect.objectContaining({
+      message: '想去广州的博物馆',
+      allow_model: false,
+    }))
+    expect(wrapper.find('.xiaoxi-travel-chat').text()).toContain('可以把这个想法带进路线。')
+    expect(button(wrapper, '生成行程草案').exists()).toBe(true)
+    expect(api.createAgentRun).not.toHaveBeenCalled()
+    expect(api.confirmAgentRun).not.toHaveBeenCalled()
+  })
+  it('正式入口默认不出现演练按钮，未连接地图仍能补充真实地点', async () => {
+    vi.stubEnv('VITE_ENABLE_PLANNER_PRACTICE', '')
+    const wrapper = mount(AgentWorkspace)
+    await flushPromises()
+    expect(wrapper.find('.planner-practice-entry').exists()).toBe(false)
+    expect(wrapper.find('.place-source-notice').text()).not.toContain('离线演练')
+    await button(wrapper, '补充自己的地点').trigger('click')
+    expect(wrapper.find('.candidate-input').attributes('open')).toBeDefined()
+    expect(api.createAgentRun).not.toHaveBeenCalled()
+  })
   it('按城市搜索并选择高德地点，使用地点 ID 生成草案', async () => {
     vi.mocked(api.getAgentCapabilities).mockResolvedValue({
       amap_configured: true,
@@ -604,6 +638,7 @@ describe('小曦工作流交互边界（明确测试替身）', () => {
     expect(wrapper.find('.day-timeline').text()).toContain('保留的夹具地点')
   })
   it('演练入口只填写虚拟条件、不自动创建任务，并能恢复原输入', async () => {
+    vi.stubEnv('VITE_ENABLE_PLANNER_PRACTICE', 'true')
     const wrapper = mount(AgentWorkspace)
     await flushPromises()
     await wrapper.find('.travel-brief textarea').setValue('我自己原来填写的计划')
@@ -641,6 +676,7 @@ describe('小曦工作流交互边界（明确测试替身）', () => {
     expect(api.createAgentRun).not.toHaveBeenCalled()
   })
   it('主动生成演练时走创建和草案标记接口，明确关闭全部外部调用', async () => {
+    vi.stubEnv('VITE_ENABLE_PLANNER_PRACTICE', 'true')
     const value = fixture()
     vi.mocked(api.createAgentRun).mockImplementation(async (payload) => ({
       ...value,
@@ -675,6 +711,7 @@ describe('小曦工作流交互边界（明确测试替身）', () => {
     expect(api.confirmAgentRun).not.toHaveBeenCalled()
   })
   it('演练标记写入失败可用同一请求号重试，不伪装成已完成', async () => {
+    vi.stubEnv('VITE_ENABLE_PLANNER_PRACTICE', 'true')
     const value = fixture()
     vi.mocked(api.createAgentRun).mockImplementation(async (payload) => ({
       ...value,

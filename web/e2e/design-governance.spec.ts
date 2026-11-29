@@ -7,7 +7,7 @@ import { test, expect, type Page } from '@playwright/test'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 const token = process.env.VOYAURA_E2E_TOKEN!
-const folder = new URL('../../docs/design/governance/design-checks/', import.meta.url)
+const folder = new URL('../../.local/online-sync/e2e/design-checks/', import.meta.url)
 mkdirSync(folder, { recursive: true })
 const pages = [
   ['discover', '/', '.hero-description', '.search-go'],

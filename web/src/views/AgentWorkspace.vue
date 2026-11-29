@@ -60,6 +60,7 @@ import AgentWorkflowSteps from '../components/AgentWorkflowSteps.vue'
 import { destinations } from '../content/discovery'
 import {
   PRACTICE_MARKER,
+  canUsePlannerPractice,
   isPracticeRequest,
   practiceBrief as createPracticeBrief,
 } from '../content/plannerPractice'
@@ -164,7 +165,9 @@ const mapAvailabilityNote = computed(() =>
   capabilities.value
     ? capabilities.value.amap_configured
       ? ''
-      : '高德查询暂未连接。你可以先试用离线演练。'
+      : practiceEnabled
+        ? '高德查询暂未连接。你可以先试用离线演练。'
+        : '高德查询暂未连接。可以补充自己掌握的地点。'
     : capabilitiesUnavailable.value
       ? '暂时无法读取服务状态，工具可用性以实际执行结果为准。'
       : '正在读取工具服务状态。',
@@ -191,6 +194,7 @@ const travelChatInput = ref<HTMLTextAreaElement | null>(null)
 const editingBrief = ref(false)
 const resultTab = ref<'schedule' | 'map' | 'execution'>('schedule')
 const practiceBackup = ref<ReturnType<typeof captureBrief> | null>(null)
+const practiceEnabled = canUsePlannerPractice()
 const practiceNotice = ref<HTMLElement | null>(null)
 const inputPractice = computed(
   () =>
@@ -283,7 +287,7 @@ function chooseMode(kind: 'plan' | 'story') {
   else mode.value = kind
 }
 async function loadPracticeBrief() {
-  if (busy.value) return
+  if (!practiceEnabled || busy.value) return
   if (!inputPractice.value) practiceBackup.value = captureBrief()
   const example = createPracticeBrief()
   goal.value = example.goal
@@ -1060,7 +1064,7 @@ function eventLabel(status: string) {
 <template>
   <main
     class="agent-workspace"
-    :class="{ 'showing-plan': hasPlan, 'story-workspace': mode === 'story' }"
+    :class="{ 'showing-plan': hasPlan, 'story-workspace': mode === 'story', 'composing-brief': !run }"
     :aria-label="mode === 'story' ? '小曦旅行故事工作台' : '小曦旅行规划工作台'"
   >
     <div class="workspace-scroll">
@@ -1214,7 +1218,7 @@ function eventLabel(status: string) {
         <div v-if="mode === 'plan'" class="workflow-bar">
           <AgentWorkflowSteps :phase="taskPhase" />
         </div>
-        <div v-if="mode === 'plan' && !inputPractice && !hasPlan" class="planner-practice-entry">
+        <div v-if="practiceEnabled && mode === 'plan' && !inputPractice && !hasPlan" class="planner-practice-entry">
           <UiButton variant="secondary" :disabled="busy" @click="loadPracticeBrief">
             <Compass :size="16" />填入离线演练条件
           </UiButton>
@@ -1382,6 +1386,7 @@ function eventLabel(status: string) {
                 <fieldset class="brief-fields" :disabled="busy">
                   <section
                     class="brief-card wish-card"
+                    data-chapter="01"
                     aria-labelledby="wish-title"
                   >
                     <header class="brief-card-heading">
@@ -1391,7 +1396,7 @@ function eventLabel(status: string) {
                           {{
                             mode === 'plan'
                               ? '旅行想法'
-                              : '想留下一段怎样的回忆'
+                              : '回忆的线索'
                           }}
                         </h2>
                         <p v-if="mode === 'story'">保留你在旅途中亲自写下的细节。</p>
@@ -1423,8 +1428,9 @@ function eventLabel(status: string) {
                       ></textarea>
                     </label>
                   </section>
-                  <section class="brief-card" aria-labelledby="basic-title">
+                  <section class="brief-card" data-chapter="02" aria-labelledby="basic-title">
                     <header class="brief-card-heading">
+                      <CalendarDays v-if="mode === 'plan'" :size="20" aria-hidden="true" />
 
                       <div>
                         <h2 id="basic-title">
@@ -1501,11 +1507,16 @@ function eventLabel(status: string) {
                     <UiStatus :tone="capabilitiesUnavailable || capabilities ? 'warning' : 'neutral'">
                       {{ capabilitiesUnavailable ? '暂时无法读取高德状态' : capabilities ? '在线地点查询尚未连接' : '正在检查高德连接' }}
                     </UiStatus>
-                    <p>可以使用页首的离线演练，直接试排行程。</p>
+                    <p v-if="practiceEnabled">可以使用页首的离线演练，直接试排行程。</p>
+                    <template v-else>
+                      <p>补充想去的地点，或连接地点查询后继续安排行程。</p>
+                      <UiButton variant="secondary" :disabled="busy" @click="openCandidates">补充自己的地点</UiButton>
+                    </template>
                   </section>
                   <template v-if="mode === 'plan'">
                     <section
                       class="brief-card preferences-card"
+                      data-chapter="03"
                       aria-labelledby="preferences-title"
                     >
                       <header class="brief-card-heading">
@@ -1903,15 +1914,19 @@ function eventLabel(status: string) {
               v-else-if="!run && mode === 'story'"
               class="story-companion"
             >
-              <div class="story-notebook-art" aria-hidden="true">
-                <BookOpen :size="72" :stroke-width="1" /><i><MapPin :size="18" />{{ contextCity }}</i>
-              </div>
-              <div>
-
-                <h2>让散落的记忆，<br />有一条自己的线索。</h2>
+              <div class="story-companion-copy">
+                <h2>让一段旅程，<br />在记忆中重新展开。</h2>
                 <p>
                   小曦只整理你授权的城市与日期中的已有记录。你可以查看原文、修改草稿，最后决定是否保存。
                 </p>
+              </div>
+              <figure class="story-memory-frame">
+                <img v-if="contextPhoto" :src="contextPhoto.image" :alt="contextPhoto.imageAlt" />
+                <div v-else class="story-journal-cover" aria-hidden="true"></div>
+                <figcaption><MapPin :size="17" /><span>{{ contextCity }}</span><small>{{ contextPhoto ? '目的地灵感图' : '所选城市' }}</small></figcaption>
+              </figure>
+              <div class="story-source-summary">
+                <div class="story-selected-range"><CalendarDays :size="18" /><div><strong>所选整理范围</strong><span>{{ summaryDate }} · {{ summaryDays }} 天</span></div></div>
                 <ul>
                   <li><BookOpen :size="17" />保留日期和原始文字来源</li>
                   <li>
@@ -1919,14 +1934,10 @@ function eventLabel(status: string) {
                   </li>
                   <li><Check :size="17" />没有记录时，会请你先补充</li>
                 </ul>
-                <button
-                  type="button"
-                  class="journey-text-action"
-                  @click="emit('memories')"
-                >
-                  先翻阅城市记忆<ArrowRight :size="15" />
-                </button>
               </div>
+              <button type="button" class="journey-text-action" @click="emit('memories')">
+                先翻阅城市记忆<ArrowRight :size="15" />
+              </button>
             </section>
             <div v-else-if="!run" class="planning-companion">
               <div
