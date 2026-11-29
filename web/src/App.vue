@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { viewPaths } from './router'
 import type { DiscoveryIntent } from './content/discovery'
@@ -158,6 +158,22 @@ const storyCity = computed(() =>
     ? route.query.city
     : agentCity.value,
 )
+// Keep an already-created task mounted when only synchronizing its URL. A
+// remount here used to reset a fast day/map selection after the result appeared.
+const workspaceRenderKey = ref(0)
+let synchronizingRunId: string | null = null
+watch(() => [activeView.value, route.query.run, storyCity.value, route.query.date], () => {
+  if (synchronizingRunId && route.query.run === synchronizingRunId) return
+  workspaceRenderKey.value++
+})
+async function syncCreatedRun(value: AgentRun) {
+  synchronizingRunId = value.id
+  try {
+    await router.replace({ path: value.kind === 'story' ? viewPaths.memories : viewPaths.journeys,
+      query: { run: value.id, ...(value.kind === 'story' ? { compose: 'story' } : {}) } })
+    await nextTick()
+  } finally { synchronizingRunId = null }
+}
 const routeToolsOpen = ref(false)
 const checkInPhase = ref<
   | 'idle'
@@ -360,6 +376,10 @@ function openAccount() {
   else connectionOpen.value = true
 }
 function openRecentRun(run: AgentRun) {
+  if (run.kind === 'story' && typeof run.request.trip_id === 'string') {
+    openTripMemories(run.request.trip_id, run.id)
+    return
+  }
   const city =
     typeof run.request.city_adcode === 'string'
       ? run.request.city_adcode
@@ -371,6 +391,9 @@ function openRecentRun(run: AgentRun) {
       ...(run.kind === 'story' ? { compose: 'story', city } : {}),
     },
   })
+}
+function openTripMemories(id: string, runId?: string) {
+  void router.push({ path: viewPaths.memories, query: { trip: id, ...(runId ? { run: runId } : {}) } })
 }
 function navigateWorkspaceKind(kind: 'plan' | 'story', cityAdcode: string) {
   void router.push({
@@ -1415,7 +1438,7 @@ async function confirmMediaUpload() {
     />
     <AgentWorkspace
       v-else-if="activeView === 'journeys' || storyWorkspaceOpen"
-      :key="`${activeView}-${typeof route.query.run === 'string' ? route.query.run : storyCity}`"
+      :key="workspaceRenderKey"
       :inert="discardOpen || undefined"
       :initial-run-id="
         typeof route.query.run === 'string' ? route.query.run : undefined
@@ -1438,8 +1461,8 @@ async function confirmMediaUpload() {
       @memories="selectView('memories')"
       @connect="connectionOpen = true"
       @route-tools="openRouteTools"
-      @run-created="router.replace({path: activeView==='memories'?viewPaths.memories:viewPaths.journeys,query:{run:$event.id,...($event.kind==='story'?{compose:'story'}:{})}})"
-      @trip-memories="router.push({path:viewPaths.memories,query:{trip:$event}})"
+      @run-created="syncCreatedRun"
+      @trip-memories="openTripMemories"
     />
     <ImageStudioView
       v-else-if="activeView === 'studio'"
@@ -1457,7 +1480,7 @@ async function confirmMediaUpload() {
       @select="selectView"
       @open-run="openRecentRun"
       @open-run-id="router.push({path:viewPaths.journeys,query:{run:$event}})"
-      @trip-memories="router.push({path:viewPaths.memories,query:{trip:$event}})"
+      @trip-memories="openTripMemories"
     />
     <EmptyView v-else :view="activeView" @back="activeView = 'map'" />
 

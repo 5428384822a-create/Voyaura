@@ -86,10 +86,10 @@ const galleryGroups = computed(() => {
   >()
   for (const memory of props.detail?.memories ?? []) {
     if (!memory.media.length) continue
-    const date = memory.occurred_at.slice(0, 10)
+    const date = memory.occurred_on ?? new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Shanghai' }).format(new Date(memory.occurred_at))
     const group = groups.get(date) ?? {
       date,
-      label: formatDate(memory.occurred_at),
+      label: memory.occurred_on ?? formatDate(memory.occurred_at),
       items: [],
     }
     for (const asset of memory.media) group.items.push({ memory, asset })
@@ -99,6 +99,7 @@ const galleryGroups = computed(() => {
 })
 
 const dateFormatter = new Intl.DateTimeFormat('zh-CN', {
+  timeZone: 'Asia/Shanghai',
   year: 'numeric',
   month: 'short',
   day: 'numeric',
@@ -307,8 +308,8 @@ function mediaTaskLabel(task: MediaTaskItem): string {
           aria-label="城市记忆时间线"
         >
           <article v-for="memory in detail.memories" :key="memory.id">
-            <time :datetime="memory.occurred_at">{{
-              formatDate(memory.occurred_at)
+            <time :datetime="memory.occurred_on ?? memory.occurred_at">{{
+              memory.occurred_on ?? formatDate(memory.occurred_at)
             }}</time>
             <div>
               <div class="memory-item-meta">

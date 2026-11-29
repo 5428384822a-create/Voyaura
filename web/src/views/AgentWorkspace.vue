@@ -91,7 +91,7 @@ const emit = defineEmits<{
   memories: []
   dirtyChange: [dirty: boolean]
   runCreated: [run: AgentRun]
-  tripMemories: [id: string]
+  tripMemories: [id: string, runId?: string]
 }>()
 const mode = ref<'plan' | 'story'>(props.initialKind ?? 'plan')
 const storySourceIds = ref<string[]>([])
@@ -1042,6 +1042,10 @@ async function restore(id: string) {
   try {
     const value = await getAgentRun(id)
     if (!alive) return
+    if (value.kind === 'story' && typeof value.request.trip_id === 'string') {
+      emit('tripMemories', value.request.trip_id, value.id)
+      return
+    }
     mode.value = value.kind
     await Promise.resolve()
     useRun(value)

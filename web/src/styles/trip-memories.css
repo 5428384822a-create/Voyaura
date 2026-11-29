@@ -6,7 +6,7 @@
   margin: auto;
   padding: 32px 36px 80px;
   color: var(--text-body);
-  font-size: 16px;
+  font-size: var(--font-body);
   line-height: 1.75;
   min-width: 0;
 }
@@ -21,7 +21,7 @@
 }
 .r2-hero h1 {
   font-family: var(--font-editorial);
-  font-size: clamp(28px, 3.2vw, 44px);
+  font-size: clamp(1.75rem, 3.2vw, 2.75rem);
   line-height: 1.35;
   color: var(--forest);
   margin: 12px 0;
@@ -41,13 +41,13 @@
   min-width: 0;
 }
 .trip-memories h2 {
-  font-size: 23px;
+  font-size: 1.4375rem;
   color: var(--forest);
   line-height: 1.4;
   margin: 0 0 20px;
 }
 .trip-memories h3 {
-  font-size: 20px;
+  font-size: 1.25rem;
   line-height: 1.5;
   color: var(--forest);
   margin: 10px 0;
@@ -64,7 +64,7 @@
   margin: 0;
 }
 .r2-section-heading h2 span {
-  font-size: 16px;
+  font-size: var(--font-body);
   font-family: var(--font-family);
   color: var(--text-secondary);
   margin-left: 8px;
@@ -80,7 +80,7 @@
   overflow-wrap: anywhere;
 }
 .r2-record-list time {
-  font-size: 14px;
+  font-size: var(--font-secondary);
   color: var(--text-secondary);
 }
 .r2-record-list footer {
@@ -92,7 +92,7 @@
   margin-top: 14px;
 }
 .r2-record-list footer span {
-  font-size: 14px;
+  font-size: var(--font-secondary);
   color: var(--text-secondary);
 }
 .r2-record-list footer > div {
@@ -103,7 +103,7 @@
   display: flex !important;
   align-items: center;
   gap: 8px;
-  font-size: 14px;
+  font-size: var(--font-secondary);
   margin: 0 0 12px !important;
 }
 .r2-record-body {
@@ -132,7 +132,7 @@
 }
 .r2-selection h2 {
   font-family: var(--font-editorial);
-  font-size: 26px;
+  font-size: 1.625rem;
   margin: 14px 0;
 }
 .r2-selection-count {
@@ -206,7 +206,7 @@
   font-weight: 400;
 }
 .r2-secondary {
-  font-size: 14px;
+  font-size: var(--font-secondary);
   color: var(--text-secondary);
 }
 .r2-actions {
@@ -256,7 +256,7 @@
   padding-top: 16px;
 }
 .r2-legacy > p {
-  font-size: 14px;
+  font-size: var(--font-secondary);
   color: var(--text-secondary);
 }
 .r2-legacy article,
@@ -271,7 +271,7 @@
 .r2-legacy article p,
 .r2-story-sources article p {
   margin: 4px 0;
-  font-size: 14px;
+  font-size: var(--font-secondary);
   color: var(--text-secondary);
 }
 .r2-saved-stories {
@@ -291,7 +291,7 @@
   border-bottom: 1px solid var(--border-subtle);
 }
 .r2-saved-stories > button span {
-  font-size: 14px;
+  font-size: var(--font-secondary);
   color: var(--action);
 }
 .r2-story-editor {
@@ -304,7 +304,7 @@
   max-width: 900px;
 }
 .r2-story-editor textarea {
-  font-size: 17px;
+  font-size: 1.0625rem;
   line-height: 1.9;
 }
 .r2-story-confirm {

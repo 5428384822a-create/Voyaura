@@ -24,6 +24,19 @@ const detail: CityMemoryDetail = {
 }
 
 describe('CityMemoryPanel', () => {
+  it('R2日期精度不把UTC兼容锚点显示为前一天或精确时刻', () => {
+    const wrapper = mount(CityMemoryPanel, { props: { city, phase: 'ready', error: null,
+      mediaTasks: [], mediaTaskBusyId: null, mediaTaskError: null,
+      detail: { ...detail, memories: [{ id: 'r2-date-fixture', title: '日期精度验收', body: '测试正文',
+        occurred_at: '2025-01-01T16:00:00Z', occurred_on: '2025-01-02', time_precision: 'date',
+        trip_id: 'trip-fixture', visibility: 'private', media: [] }] } } })
+    const date = wrapper.get('.memory-timeline time')
+    expect(date.text()).toBe('2025-01-02')
+    expect(date.attributes('datetime')).toBe('2025-01-02')
+    expect(wrapper.find('[aria-label="编辑记忆"]').exists()).toBe(false)
+    expect(wrapper.find('a[href*="trip=trip-fixture"]').exists()).toBe(true)
+    wrapper.unmount()
+  })
   it('switches journal and gallery using arrow, Home and End keys', async () => {
     const wrapper = mount(CityMemoryPanel, {
       props: { city, phase: 'ready', detail, error: null, mediaTasks: [], mediaTaskBusyId: null, mediaTaskError: null },

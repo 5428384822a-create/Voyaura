@@ -224,6 +224,10 @@ test("R2：行程入口→实际记录→只选A/B→故事编辑保存→刷新
     path: shot(`history-source-${info.project.name}.png`),
     fullPage: true,
   });
+  await page.goto('/account');
+  await page.getByRole('button', { name: /我的广州手记/ }).first().click();
+  await expect(page).toHaveURL(new RegExp(`trip=${t.id}`));
+  await expect(page.getByRole('region', { name: '旅行故事草案' })).toContainText('私人故事 · 第2版');
   expect(errors).toEqual([]);
 });
 
@@ -362,6 +366,7 @@ test("R2：真实记忆页多种屏宽及200%文字可读，无水平溢出", as
     fullPage: true,
   });
   await page.addStyleTag({ content: "html{font-size:200%!important}" });
+  expect(await page.locator('.trip-memories').evaluate(el => parseFloat(getComputedStyle(el).fontSize))).toBeGreaterThanOrEqual(32);
   const geometry = await page.evaluate(() => ({
     full: document.documentElement.scrollWidth,
     viewport: document.documentElement.clientWidth,
