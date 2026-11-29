@@ -18,6 +18,7 @@ const emit = defineEmits<{
   selectCity: [city: VisitedCity]
   manualCheckIn: []
   studio: []
+  trips: []
 }>()
 const query = ref('')
 const onlyMemories = ref(false)
@@ -91,6 +92,7 @@ function date(value: string) {
           </button>
         </header>
         <nav class="journey-section-tabs" aria-label="旅程内容">
+          <button type="button" @click="emit('trips')"><BookOpen :size="17" />按旅行记录</button>
           <button type="button" @click="emit('map')">
             <Compass :size="17" />旅行足迹</button
           ><button class="active" type="button" aria-current="page">
@@ -230,3 +232,7 @@ function date(value: string) {
     </div>
   </main>
 </template>
+
+<style scoped>
+.journey-section-tabs { flex-wrap: wrap; row-gap: 4px; }
+</style>

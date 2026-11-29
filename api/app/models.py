@@ -99,12 +99,45 @@ class CityMemory(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
+    trip_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("trips.id", ondelete="RESTRICT"), nullable=True, index=True
+    )
+    place_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("memory_places.id", ondelete="RESTRICT"), nullable=True, index=True
+    )
+    occurred_on: Mapped[date | None] = mapped_column(Date, nullable=True)
+    time_precision: Mapped[str] = mapped_column(
+        String(24), default="legacy_datetime", server_default="legacy_datetime"
+    )
+    record_timezone: Mapped[str] = mapped_column(
+        String(64), default="Asia/Shanghai", server_default="Asia/Shanghai"
+    )
+    record_source: Mapped[str] = mapped_column(
+        String(24), default="user_recorded", server_default="user_recorded"
+    )
+    revision: Mapped[int] = mapped_column(Integer, default=1, server_default="1")
+    trip_revision: Mapped[int | None] = mapped_column(Integer, nullable=True)
+
     user: Mapped[User] = relationship(back_populates="city_memories")
     city: Mapped[City] = relationship(back_populates="memories")
     media_assets: Mapped[list["MediaAsset"]] = relationship(
         back_populates="memory",
         cascade="all, delete-orphan",
     )
+
+
+class MemoryPlace(Base):
+    """Register the stable-place FK even when a media worker only imports core models."""
+
+    __tablename__ = "memory_places"
+    __table_args__ = (UniqueConstraint("user_id", "identity_key", name="uq_memory_place_identity"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    city_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("cities.id", ondelete="RESTRICT"))
+    identity_key: Mapped[str] = mapped_column(String(64))
+    snapshot: Mapped[dict] = mapped_column(JSON)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
 class MemoryMutation(Base):

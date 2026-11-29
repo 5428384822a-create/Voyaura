@@ -85,6 +85,7 @@ import JourneyPlannerView from './views/JourneyPlannerView.vue'
 import MapHomeView from './views/MapHomeView.vue'
 import MemoryLibraryView from './views/MemoryLibraryView.vue'
 import AccountHomeView from './views/AccountHomeView.vue'
+import TripMemoriesView from './views/TripMemoriesView.vue'
 import UnsavedChangesDialog from './components/UnsavedChangesDialog.vue'
 import type { AgentRun } from './api/agent'
 import { manualCityIndex, matchManualCities } from './content/cityIndex'
@@ -151,6 +152,7 @@ const agentCity = ref('440100')
 const storyWorkspaceOpen = computed(
   () => activeView.value === 'memories' && route.query.compose === 'story',
 )
+const tripMemoryId = computed(() => activeView.value === 'memories' && typeof route.query.trip === 'string' ? route.query.trip : '')
 const storyCity = computed(() =>
   typeof route.query.city === 'string' && /^\d{6}$/.test(route.query.city)
     ? route.query.city
@@ -1388,11 +1390,25 @@ async function confirmMediaUpload() {
       :overview="overview"
       @back="routeToolsOpen = false"
     />
+    <TripMemoriesView
+      v-else-if="tripMemoryId"
+      :key="tripMemoryId"
+      :trip-id="tripMemoryId"
+      :initial-run-id="typeof route.query.run === 'string' ? route.query.run : undefined"
+      :initial-record-id="typeof route.query.record === 'string' ? route.query.record : undefined"
+      :confirm-leave="confirmDiscard"
+      :inert="discardOpen || undefined"
+      @back="selectView('profile')"
+      @dirty-change="memoryDirty=$event"
+      @changed="loadOverview"
+      @story-opened="router.replace({path:viewPaths.memories,query:{trip:tripMemoryId,run:$event}})"
+    />
     <MemoryLibraryView
       v-else-if="activeView === 'memories' && !storyWorkspaceOpen"
       :overview="overview"
       @map="selectView('map')"
       @compose="openStoryWorkspace()"
+      @trips="selectView('profile')"
       @select-city="selectCity"
       @manual-check-in="openManualCitySearch"
       @studio="selectView('studio')"
@@ -1423,6 +1439,7 @@ async function confirmMediaUpload() {
       @connect="connectionOpen = true"
       @route-tools="openRouteTools"
       @run-created="router.replace({path: activeView==='memories'?viewPaths.memories:viewPaths.journeys,query:{run:$event.id,...($event.kind==='story'?{compose:'story'}:{})}})"
+      @trip-memories="router.push({path:viewPaths.memories,query:{trip:$event}})"
     />
     <ImageStudioView
       v-else-if="activeView === 'studio'"
@@ -1440,6 +1457,7 @@ async function confirmMediaUpload() {
       @select="selectView"
       @open-run="openRecentRun"
       @open-run-id="router.push({path:viewPaths.journeys,query:{run:$event}})"
+      @trip-memories="router.push({path:viewPaths.memories,query:{trip:$event}})"
     />
     <EmptyView v-else :view="activeView" @back="activeView = 'map'" />
 

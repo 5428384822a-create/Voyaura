@@ -150,7 +150,7 @@ def test_repeated_interrupted_run_becomes_observable_failure(audit):
     payload = RunCreate.model_validate(request_body())
     # Historical runs omitted the optional POI selection field.
     snapshot = payload.model_dump(
-        mode="json", exclude={"selected_pois", "chat_message", "previous_run_id", "guide_references"},
+        mode="json", exclude={"selected_pois", "chat_message", "previous_run_id", "guide_references", "trip_id", "memory_revisions"},
     )
     old = datetime.now(UTC) - timedelta(days=1)
     with audit.sessions.begin() as db:
@@ -281,7 +281,9 @@ def add_private_story_source(audit):
 
 
 def make_story(audit):
-    return make_run(audit, kind="story", candidates=[], allow_memory_access=True)
+    with audit.sessions() as db:
+        selected = [str(value) for value in db.scalars(select(CityMemory.id).where(CityMemory.user_id == audit.owner_id))]
+    return make_run(audit, kind="story", candidates=[], allow_memory_access=True, memory_ids=selected)
 
 
 def test_deleted_story_source_withdraws_unsaved_text_and_invalidates_confirmation(audit):

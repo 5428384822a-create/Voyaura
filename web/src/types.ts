@@ -278,6 +278,10 @@ export interface MemoryMediaAsset {
 }
 
 export interface CityMemoryItem {
+  trip_id?: string | null
+  occurred_on?: string | null
+  time_precision?: string
+  revision?: number
   id: string
   title: string
   body: string | null

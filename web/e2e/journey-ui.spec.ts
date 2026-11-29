@@ -158,6 +158,8 @@ test('第三轮：手动抵达预览与确认→真实文字记忆→带入日�
       new URL(`story-input-${info.project.name}.png`, folder),
     ),
   })
+  await page.getByRole('button', { name: '读取可选记录', exact: true }).click()
+  await page.getByLabel(`故事来源：${title}`, { exact: true }).check()
   await consent.check()
   await page
     .getByRole('button', { name: '整理我的旅行故事', exact: true })

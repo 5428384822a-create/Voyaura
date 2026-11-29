@@ -39,6 +39,7 @@ const emit = defineEmits<{
   select: [view: AppView]
   openRun: [run: AgentRun]
   openRunId: [id: string]
+  tripMemories: [id: string]
 }>()
 const capabilities = ref<AgentCapabilities | null>(null)
 const catalog = ref<ImageStyleCatalog | null>(null)
@@ -197,7 +198,7 @@ function date(value: string) {
     <header class="account-hero"><div><h1>我的档案</h1><p>继续上次的旅程，或者记录新的抵达。</p></div><UiButton v-if="hasSession" variant="tertiary" @click="emit('connect')"><Settings2 :size="18" />连接设置</UiButton></header>
     <section v-if="!connected" class="account-connect-state" :class="{ interrupted: hasSession }" aria-label="档案连接状态"><KeyRound :size="30" /><div><h2>{{ hasSession ? '暂时无法读取档案' : '连接你的旅行档案' }}</h2><p>{{ hasSession ? '重新读取，或在连接设置中检查访问令牌。' : '连接后查看自己的行程、城市与旅行记忆。发现页可以直接浏览。' }}</p></div><UiButton v-if="hasSession" variant="primary" :loading="refreshing" @click="emit('refresh')">重新读取档案</UiButton><UiButton v-else variant="primary" @click="emit('connect')">连接私人档案<ArrowRight :size="18" /></UiButton></section>
     <section v-else class="account-identity" aria-label="已读取的私人档案"><span class="account-avatar"><UserRound :size="26" /></span><div><h2>{{ overview.username }}</h2><UiStatus tone="success">已连接</UiStatus></div><dl><div><dt>城市</dt><dd>{{ overview.stats.lit_cities }}</dd></div><div><dt>记忆</dt><dd>{{ overview.stats.memories }}</dd></div><div><dt>照片</dt><dd>{{ overview.stats.photos }}</dd></div></dl></section>
-    <TripLibrary v-if="connected" @open-run="emit('openRunId',$event)" />
+    <TripLibrary v-if="connected" @open-run="emit('openRunId',$event)" @open-memories="emit('tripMemories',$event)" />
     <section v-if="connected" class="account-recent" aria-labelledby="recent-title"><div class="account-section-title"><h2 id="recent-title">最近任务</h2><UiButton class="account-refresh" variant="tertiary" :disabled="loading" aria-label="刷新档案任务与能力" @click="loadResources"><RefreshCw :size="18" :class="{ spin: loading }" />刷新</UiButton></div>
       <p v-if="loading" class="account-list-state" role="status"><LoaderCircle class="spin" :size="20" />正在读取最近任务</p>
       <div v-else-if="historyError" class="account-list-state error" role="alert"><CircleAlert :size="22" /><p>{{ historyError }}</p><UiButton variant="secondary" @click="loadResources">重新读取任务</UiButton></div>

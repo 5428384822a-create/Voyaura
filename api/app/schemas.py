@@ -584,6 +584,10 @@ class CityMemoryItemOut(BaseModel):
     occurred_at: datetime
     visibility: Literal["private", "shared"]
     media: list[MediaAssetOut]
+    trip_id: uuid.UUID | None = None
+    occurred_on: date | None = None
+    time_precision: str = "legacy_datetime"
+    revision: int = 1
 
 
 class CityMemoryStatsOut(BaseModel):

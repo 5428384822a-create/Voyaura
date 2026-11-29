@@ -22,6 +22,7 @@ LOCAL = ROOT / ".local"
 STATE = LOCAL / "r0-processes.json"
 LOGS = LOCAL / "r0-logs"
 NO_WINDOW = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
+PROFILE_LABEL = "R0"
 
 
 def identity(pid: int) -> str | None:
@@ -80,13 +81,13 @@ def stop() -> None:
             else:
                 os.killpg(record["pid"], signal.SIGTERM)
     save(records)
-    print("R0 processes stopped; its data and other projects were preserved.")
+    print(f"{PROFILE_LABEL} processes stopped; its data and other projects were preserved.")
 
 
 def start(map_config: Path | None) -> None:
     profile = initialize()
     if not (ROOT / "web/dist/version.json").exists():
-        raise RuntimeError("Prepare and build the release before starting R0.")
+        raise RuntimeError(f"Prepare and build the release before starting {PROFILE_LABEL}.")
     env = {**os.environ, **profile, "PYTHONUTF8": "1", "PYTHONIOENCODING": "utf-8"}
     env["VOYAURA_DEV_API_URL"] = "http://127.0.0.1:" + profile["VOYAURA_LOCAL_API_PORT"]
     env["VITE_API_BASE_URL"] = "/api/v1"
@@ -130,7 +131,7 @@ def start(map_config: Path | None) -> None:
             deadline = time.monotonic() + 35
             while time.monotonic() < deadline:
                 if process.poll() is not None:
-                    raise RuntimeError(f"R0 {name} exited; inspect its local log.")
+                    raise RuntimeError(f"{PROFILE_LABEL} {name} exited; inspect its local log.")
                 try:
                     with urlopen(f"http://127.0.0.1:{port}{path}", timeout=1) as response:
                         if response.status == 200:
@@ -139,7 +140,7 @@ def start(map_config: Path | None) -> None:
                     pass
                 time.sleep(0.25)
             else:
-                raise RuntimeError(f"R0 {name} startup timed out.")
+                raise RuntimeError(f"{PROFILE_LABEL} {name} startup timed out.")
     except Exception:
         # Stop only processes created by this attempt; do not stop an earlier healthy instance.
         failed = {key: value for key, value in records.items() if key in launched}
@@ -151,7 +152,7 @@ def start(map_config: Path | None) -> None:
     print("Web: http://127.0.0.1:" + profile["VOYAURA_LOCAL_WEB_PORT"])
     print("API: http://127.0.0.1:" + profile["VOYAURA_LOCAL_API_PORT"])
     print("Map configured: " + str(bool(env.get("VOYAURA_AMAP_WEB_KEY"))))
-    print("Model/image calls remain disabled in the default R0 profile.")
+    print(f"Model/image calls remain disabled in the default {PROFILE_LABEL} profile.")
 
 
 def main() -> None:

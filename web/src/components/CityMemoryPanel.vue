@@ -319,8 +319,9 @@ function mediaTaskLabel(task: MediaTaskItem): string {
                 >
                 <span class="memory-item-actions">
                   <UiButton variant="secondary" aria-label="添加照片或 Vlog" @click="$emit('uploadMedia', memory)"><ImagePlus :size="17" />添加照片</UiButton>
-                  <UiButton variant="tertiary" aria-label="编辑记忆" @click="$emit('editMemory',memory)"><Pencil :size="17" />编辑</UiButton>
-                  <details class="memory-actions-more"><summary aria-label="更多记忆操作">更多</summary><UiButton variant="destructive" aria-label="删除记忆" @click="$emit('deleteMemory',memory)"><Trash2 :size="17" />删除记忆</UiButton></details>
+                  <a v-if="memory.trip_id" class="ui-button ui-button--tertiary" :href="`/journey/stories?trip=${encodeURIComponent(memory.trip_id)}&record=${encodeURIComponent(memory.id)}`">打开所属旅行</a>
+                  <template v-else><UiButton variant="tertiary" aria-label="编辑记忆" @click="$emit('editMemory',memory)"><Pencil :size="17" />编辑</UiButton>
+                  <details class="memory-actions-more"><summary aria-label="更多记忆操作">更多</summary><UiButton variant="destructive" aria-label="删除记忆" @click="$emit('deleteMemory',memory)"><Trash2 :size="17" />删除记忆</UiButton></details></template>
                 </span>
               </div>
               <h3>{{ memory.title }}</h3>

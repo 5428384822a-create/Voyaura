@@ -127,6 +127,9 @@ def propose_requirements(payload: RequirementsPreviewRequest, db: Db, actor: Act
 
 @router.post("/runs/{run_id}/revision", response_model=RunOut, status_code=201)
 def create_revision(run_id: uuid.UUID, payload: RevisionRequest, db: Db, actor: Actor) -> RunOut:
+    if get_run(db, actor, run_id).kind == "story":
+        from app.trip_stories import fork_story
+        return out(db, fork_story(db, actor, run_id, payload))
     return out(db, fork_plan(db, actor, run_id, payload))
 
 

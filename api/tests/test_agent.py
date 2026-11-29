@@ -617,7 +617,7 @@ def test_story_requires_authorization_does_not_invent_sources_or_send_privacy(ct
     assert empty["result"]["story_body"] == ""
     first = add_memory(ctx)
     add_memory(ctx, other=True, title="不得泄露别人的记忆")
-    run = create(ctx, kind="story", allow_memory_access=True, candidates=[])
+    run = create(ctx, kind="story", allow_memory_access=True, candidates=[], memory_ids=[first])
     assert len(run["result"]["source_memories"]) == 1
     assert run["result"]["source_memories"][0]["id"] == first
     assert run["result"]["source_memories"][0]["photo_count"] == 1

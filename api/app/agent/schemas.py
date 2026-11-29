@@ -69,12 +69,21 @@ class RunCreate(StrictModel):
     allow_model: bool = False
     allow_memory_access: bool = False
     memory_ids: list[uuid.UUID] = Field(default_factory=list, max_length=40)
+    trip_id: uuid.UUID | None = None
+    memory_revisions: dict[uuid.UUID, int] | None = Field(default=None, max_length=40)
     chat_message: str | None = Field(default=None, min_length=2, max_length=1500)
     previous_run_id: uuid.UUID | None = None
     guide_references: list[GuideReference] | None = Field(default=None, max_length=12)
 
     @model_validator(mode="after")
     def check_constraints(self):
+        if self.trip_id and (self.kind != "story" or not self.memory_ids):
+            raise ValueError("旅行故事必须明确选择至少一条本次旅行的记录。")
+        if self.trip_id and (not self.memory_revisions or set(self.memory_revisions) != set(self.memory_ids)
+                             or any(version < 1 for version in self.memory_revisions.values())):
+            raise ValueError("请提供每条所选记录的当前版本。")
+        if len(self.memory_ids) != len(set(self.memory_ids)):
+            raise ValueError("故事来源不能重复选择。")
         if self.daily_start >= self.daily_end:
             raise ValueError("每日结束时间必须晚于开始时间，不支持跨夜。")
         if any(not text.strip() or len(text) > 80 for text in self.interests + self.must_visit):
@@ -178,6 +187,10 @@ class RunOut(BaseModel):
     saved_trip_revision: int | None = None
     base_trip_id: uuid.UUID | None = None
     base_trip_revision: int | None = None
+    saved_story_id: uuid.UUID | None = None
+    saved_story_revision: int | None = None
+    base_story_id: uuid.UUID | None = None
+    base_story_revision: int | None = None
 
 
 class ConfirmationOut(BaseModel):

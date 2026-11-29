@@ -32,6 +32,7 @@ from app.agent.tools import (
 from app.agent.travel_chat import CITY_GUIDES, city_guide, resolve_turn
 from app.errors import AppError
 from app.integrations.amap import AMapClient
+from app.memory_models import StoryVersion
 from app.models import City, CityMemory, MediaAsset, User
 
 logger = logging.getLogger("voyaura.agent")
@@ -92,6 +93,10 @@ def story_sources_current(db: Session, run: AgentRun) -> bool:
             )
         )
         if memory is None or utc(memory.updated_at).isoformat() != source["source_updated_at"]:
+            return False
+        if source.get("trip_id") and (
+            str(memory.trip_id) != source["trip_id"] or memory.revision != source.get("source_revision")
+        ):
             return False
         if media_fingerprint(db, memory.id) != source.get("media_fingerprint"):
             return False
@@ -185,6 +190,8 @@ def out(db: Session, run: AgentRun) -> RunOut:
     saved = db.scalar(select(SavedArtifact.id).where(SavedArtifact.run_id == run.id))
     version = db.scalar(select(TripVersion).where(TripVersion.run_id == run.id))
     context = run.request_snapshot.get("trip_context", {})
+    story_version = db.scalar(select(StoryVersion).where(StoryVersion.run_id == run.id))
+    story_context = run.request_snapshot.get("story_context", {})
     return RunOut(
         id=run.id,
         kind=run.kind,
@@ -201,6 +208,10 @@ def out(db: Session, run: AgentRun) -> RunOut:
         saved_trip_revision=version.revision if version else None,
         base_trip_id=context.get("trip_id"),
         base_trip_revision=context.get("revision"),
+        saved_story_id=story_version.story_id if story_version else None,
+        saved_story_revision=story_version.revision if story_version else None,
+        base_story_id=story_context.get("story_id"),
+        base_story_revision=story_context.get("revision"),
     )
 
 
@@ -323,6 +334,14 @@ def describe_chat_plan(result: dict, request: dict) -> str:
 
 
 def build_story(db: Session, actor: User, request: dict, trace: ToolTrace) -> dict:
+    if request.get("trip_id"):
+        from app.trip_stories import build_trip_story
+        return build_trip_story(db, actor, request, trace)
+    if not request["memory_ids"]:
+        trace.add("tool", "memory.read_authorized", "skipped", "尚未逐条选择来源，没有读取私人记忆。")
+        return {"intent_source": "local_rules", "verification_status": "information_missing",
+                "summary": "请先选择本次要整理的记录。", "warnings": [],
+                "unknowns": ["未选择来源。"], "source_memories": [], "story_body": ""}
     # User-recorded events are not attestation that the physical visit occurred.
     start = datetime.combine(
         datetime.fromisoformat(request["start_date"]).date(), time.min, tzinfo=UTC
@@ -354,6 +373,8 @@ def build_story(db: Session, actor: User, request: dict, trace: ToolTrace) -> di
                 "STORY_SOURCE_NOT_FOUND", "所选记忆不存在或不属于当前用户。", status_code=404
             )
     rows = db.execute(query.limit(40)).all()
+    if {memory.id for memory, _ in rows} != set(selected):
+        raise AppError("STORY_SOURCE_SCOPE_CHANGED", "所选来源不在当前城市与日期范围，请重新选择。", status_code=409)
     sources = []
     for memory, city in rows:
         assets = db.scalars(
@@ -363,12 +384,12 @@ def build_story(db: Session, actor: User, request: dict, trace: ToolTrace) -> di
                 MediaAsset.scan_status == "clean",
             )
         ).all()
-        date_local = (utc(memory.occurred_at) + timedelta(hours=8)).date().isoformat()
+        date_local = (memory.occurred_on or (utc(memory.occurred_at) + timedelta(hours=8)).date()).isoformat()
         sources.append(
             {
                 "id": str(memory.id),
                 "title": memory.title,
-                "body": (memory.body or "")[:1800],
+                "body": memory.body or "",
                 "date": date_local,
                 "city": city.name_zh,
                 "photo_count": sum(a.kind == "photo" for a in assets),
@@ -389,7 +410,9 @@ def build_story(db: Session, actor: User, request: dict, trace: ToolTrace) -> di
         f"{m['date']} · {m['city']}\n{m['title']}\n{m['body']}"
         f"\n记录中有{m['photo_count']}张可用照片、{m['vlog_count']}段Vlog。"
         for m in sources
-    )[:16000]
+    )
+    if len(body) > 16000:
+        raise AppError("STORY_CONTENT_TOO_LARGE", "所选材料超过16000字，请减少来源或分篇整理；未截断材料。", status_code=422)
     return {
         "intent_source": "local_rules",
         "verification_status": "conditional" if sources else "information_missing",
@@ -405,7 +428,7 @@ def build_story(db: Session, actor: User, request: dict, trace: ToolTrace) -> di
 
 def create_run(db: Session, actor: User, payload: RunCreate, client: AMapClient) -> AgentRun:
     request = payload.model_dump(mode="json")
-    for optional in ("selected_pois", "chat_message", "previous_run_id"):
+    for optional in ("selected_pois", "chat_message", "previous_run_id", "trip_id", "memory_revisions"):
         if not request[optional]:
             del request[optional]
     if request["guide_references"] is None:
@@ -606,6 +629,9 @@ def edit_run(db: Session, actor: User, run_id: uuid.UUID, edit: DraftEdit) -> Ag
         if edit.story_body is not None:
             result["story_body"] = edit.story_body
             result["edited_by_user"] = True
+            if "story_sections" in result:
+                result["story_sections"] = []
+                result["source_mapping"] = "document_level_after_user_edit"
     else:
         if edit.story_body is not None:
             raise AppError("AGENT_WRONG_EDIT_KIND", "行程不接收故事正文。", status_code=422)
@@ -764,6 +790,12 @@ def confirm_run(db: Session, actor: User, run: AgentRun, payload: ConfirmRequest
         raise AppError(
             "AGENT_UNVERIFIED_ACK_REQUIRED", "保存前请确认已知悉未核实条件。", status_code=422
         )
+    # R2 row locks serialize source mutation/deletion against final story confirmation.
+    if run.kind == "story" and run.request_snapshot.get("trip_id"):
+        source_ids = [uuid.UUID(source["id"]) for source in run.result_snapshot.get("source_memories", [])]
+        list(db.scalars(select(CityMemory).where(CityMemory.id.in_(source_ids),
+                        CityMemory.user_id == actor.id).order_by(CityMemory.id).with_for_update()
+                        .execution_options(populate_existing=True)))
     # A source deletion/change between preview and save must not resurrect old private content.
     if run.kind == "story" and not story_sources_current(db, run):
         raise AppError(
@@ -806,6 +838,10 @@ def confirm_run(db: Session, actor: User, run: AgentRun, payload: ConfirmRequest
         from app.agent.trip_projection import save_trip_version
         db.flush()
         save_trip_version(db, actor, run, artifact)
+    elif run.request_snapshot.get("trip_id"):
+        from app.trip_stories import save_story_version
+        db.flush()
+        save_story_version(db, actor, run, artifact)
     db.commit()
     db.refresh(run)
     return run

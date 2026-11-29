@@ -19,6 +19,9 @@ export function setOwnerUsername(username: string): void {
 }
 
 export function clearSession(): void {
+  for (const key of Object.keys(sessionStorage)) {
+    if (key.startsWith('voyaura.r2.pending.')) sessionStorage.removeItem(key)
+  }
   sessionStorage.removeItem(TOKEN_KEY)
   sessionStorage.removeItem(USER_KEY)
 }
