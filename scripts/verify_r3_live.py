@@ -40,7 +40,7 @@ def main():
     folder = ROOT / ".local" / (("r4-media-" if args.r4 else "r3-live-") + uuid.uuid4().hex[:10])
     folder.mkdir(parents=True)
     # This fixed local origin is included in R3 MinIO's explicit CORS allowlist.
-    web_port, api_port = (5258 if args.r4 else 5238), free_port()
+    web_port, api_port = (int(profile.get("VOYAURA_LOCAL_ACCEPTANCE_PORT", "5258")) if args.r4 else 5238), free_port()
     with socket.socket() as sock:
         if sock.connect_ex(("127.0.0.1", web_port)) == 0:
             raise RuntimeError(

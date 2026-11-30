@@ -10611,6 +10611,30 @@
         ]
       }
     },
+    "/api/v1/system/operations": {
+      "get": {
+        "operationId": "operations_api_v1_system_operations_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Operations",
+        "tags": [
+          "system-readiness"
+        ]
+      }
+    },
     "/api/v1/system/readiness": {
       "get": {
         "operationId": "readiness_api_v1_system_readiness_get",

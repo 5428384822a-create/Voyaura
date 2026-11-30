@@ -9,6 +9,8 @@ from typing import Never
 
 from minio import Minio
 from minio.error import S3Error
+from urllib3 import PoolManager, Timeout
+from urllib3.exceptions import HTTPError as StorageTransportError
 
 from app.config import settings
 from app.errors import AppError
@@ -31,32 +33,41 @@ class MediaStorage:
         secure: bool,
     ) -> None:
         self.bucket = bucket
+        self.endpoint = endpoint
         self.client = Minio(
             endpoint,
             access_key=access_key,
             secret_key=secret_key,
             secure=secure,
+            http_client=PoolManager(timeout=Timeout(connect=3, read=30), retries=0),
+        )
+        self.health_client = Minio(
+            endpoint,
+            access_key=access_key,
+            secret_key=secret_key,
+            secure=secure,
+            http_client=PoolManager(timeout=Timeout(connect=2, read=2), retries=0),
         )
 
     def ensure_bucket(self) -> None:
         try:
             if not self.client.bucket_exists(self.bucket):
                 self.client.make_bucket(self.bucket)
-        except (S3Error, OSError) as exc:
+        except (S3Error, OSError, StorageTransportError) as exc:
             self._unavailable("ensure_bucket", exc)
 
     def presigned_put(self, storage_key: str, expires: timedelta) -> str:
         self.ensure_bucket()
         try:
             return self.client.presigned_put_object(self.bucket, storage_key, expires=expires)
-        except (S3Error, OSError, ValueError) as exc:
+        except (S3Error, OSError, StorageTransportError, ValueError) as exc:
             self._unavailable("presign_put", exc)
 
     def presigned_get(self, storage_key: str, expires: timedelta) -> str:
         self.ensure_bucket()
         try:
             return self.client.presigned_get_object(self.bucket, storage_key, expires=expires)
-        except (S3Error, OSError, ValueError) as exc:
+        except (S3Error, OSError, StorageTransportError, ValueError) as exc:
             self._unavailable("presign_get", exc)
 
     def presigned_download(
@@ -67,9 +78,14 @@ class MediaStorage:
         filename: str,
     ) -> str:
         self.ensure_bucket()
-        safe_filename = "".join(
-            character for character in filename if character.isalnum() or character in {"-", "_", "."}
-        ) or "voyaura-image.webp"
+        safe_filename = (
+            "".join(
+                character
+                for character in filename
+                if character.isalnum() or character in {"-", "_", "."}
+            )
+            or "voyaura-image.webp"
+        )
         try:
             return self.client.presigned_get_object(
                 self.bucket,
@@ -79,7 +95,7 @@ class MediaStorage:
                     "response-content-disposition": f'attachment; filename="{safe_filename}"',
                 },
             )
-        except (S3Error, OSError, ValueError) as exc:
+        except (S3Error, OSError, StorageTransportError, ValueError) as exc:
             self._unavailable("presign_download", exc)
 
     def stat(self, storage_key: str) -> StoredObject:
@@ -98,7 +114,7 @@ class MediaStorage:
                     retryable=True,
                 ) from exc
             self._unavailable("stat_object", exc)
-        except OSError as exc:
+        except (OSError, StorageTransportError) as exc:
             self._unavailable("stat_object", exc)
 
     def read(self, storage_key: str, *, max_bytes: int) -> bytes:
@@ -125,7 +141,7 @@ class MediaStorage:
                     retryable=True,
                 ) from exc
             self._unavailable("get_object", exc)
-        except OSError as exc:
+        except (OSError, StorageTransportError) as exc:
             self._unavailable("get_object", exc)
         finally:
             if response is not None:
@@ -139,7 +155,7 @@ class MediaStorage:
             return response.read(length)
         except S3Error as exc:
             self._unavailable("get_object_prefix", exc)
-        except OSError as exc:
+        except (OSError, StorageTransportError) as exc:
             self._unavailable("get_object_prefix", exc)
         finally:
             if response is not None:
@@ -155,7 +171,7 @@ class MediaStorage:
                 len(data),
                 content_type=content_type,
             )
-        except (S3Error, OSError) as exc:
+        except (S3Error, OSError, StorageTransportError) as exc:
             self._unavailable("replace_object", exc)
 
     def download_to_file(self, storage_key: str, path: str, *, max_bytes: int) -> None:
@@ -184,7 +200,7 @@ class MediaStorage:
                     destination.write(chunk)
         except AppError:
             raise
-        except (S3Error, OSError) as exc:
+        except (S3Error, OSError, StorageTransportError) as exc:
             self._unavailable("download_object", exc)
         finally:
             if response is not None:
@@ -201,13 +217,13 @@ class MediaStorage:
                     os.path.getsize(path),
                     content_type=content_type,
                 )
-        except (S3Error, OSError) as exc:
+        except (S3Error, OSError, StorageTransportError) as exc:
             self._unavailable("upload_derived_object", exc)
 
     def remove(self, storage_key: str) -> None:
         try:
             self.client.remove_object(self.bucket, storage_key)
-        except (S3Error, OSError) as exc:
+        except (S3Error, OSError, StorageTransportError) as exc:
             self._unavailable("remove_object", exc)
 
     @staticmethod

@@ -17,10 +17,11 @@ from urllib.request import urlopen
 import r0_runtime as runtime
 
 ROOT, LOCAL = runtime.ROOT, runtime.LOCAL
-STATE = LOCAL / "r4-services.json"
-runtime.STATE = LOCAL / "r4-processes.json"
-runtime.LOGS = LOCAL / "r4-logs"
-runtime.PROFILE_LABEL = "R4"
+STATE = LOCAL / "r4h-services.json"
+STOP_MARKER = LOCAL / "graceful-stop.json"
+runtime.STATE = LOCAL / "r4h-processes.json"
+runtime.LOGS = LOCAL / "r4h-logs"
+runtime.PROFILE_LABEL = "R4加固"
 
 
 def read_state():
@@ -38,9 +39,9 @@ def initialize():
                 sys.executable,
                 str(ROOT / "scripts/local_setup.py"),
                 "--api-port",
-                "8070",
+                "8080",
                 "--web-port",
-                "5248",
+                "5268",
             ],
             cwd=ROOT,
             check=True,
@@ -50,13 +51,13 @@ def initialize():
     if "VOYAURA_MEDIA_QUEUE_KEY" not in profile:
         password = secrets.token_hex(24)
         values = {
-            "VOYAURA_REDIS_URL": f"redis://:{password}@127.0.0.1:16390/0",
-            "VOYAURA_MEDIA_QUEUE_KEY": "voyaura:r4:media",
-            "VOYAURA_IMAGE_QUEUE_KEY": "voyaura:r4:image",
-            "VOYAURA_MINIO_ENDPOINT": "127.0.0.1:19200",
+            "VOYAURA_REDIS_URL": f"redis://:{password}@127.0.0.1:16391/0",
+            "VOYAURA_MEDIA_QUEUE_KEY": "voyaura:r4h:media",
+            "VOYAURA_IMAGE_QUEUE_KEY": "voyaura:r4h:image",
+            "VOYAURA_MINIO_ENDPOINT": "127.0.0.1:19300",
             "VOYAURA_MINIO_ACCESS_KEY": "voyaura_r4_" + secrets.token_hex(6),
             "VOYAURA_MINIO_SECRET_KEY": secrets.token_urlsafe(36),
-            "VOYAURA_MINIO_BUCKET": "voyaura-r4-private",
+            "VOYAURA_MINIO_BUCKET": "voyaura-r4h-private",
             "VOYAURA_FFMPEG_PATH": (LOCAL / "tools/ffmpeg/ffmpeg.exe").as_posix(),
             "VOYAURA_FFPROBE_PATH": (LOCAL / "tools/ffmpeg/ffprobe.exe").as_posix(),
             "VOYAURA_COMFYUI_BASE_URL": "http://127.0.0.1:8189",
@@ -78,7 +79,7 @@ def initialize():
             )
         (LOCAL / "redis-data").mkdir(exist_ok=True)
         (LOCAL / "redis.conf").write_text(
-            f"bind 127.0.0.1\nport 16390\nprotected-mode yes\nrequirepass {password}\n"
+            f"bind 127.0.0.1\nport 16391\nprotected-mode yes\nrequirepass {password}\n"
             'dir "../../redis-data"\nappendonly yes\n',
             encoding="utf-8",
         )
@@ -136,6 +137,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("action", choices=["prepare", "start", "stop", "status"])
     parser.add_argument("--enable-local-model", action="store_true")
+    parser.add_argument("--force", action="store_true", help="Force only owned processes to stop; in-flight results may remain unknown")
     args = parser.parse_args()
     if args.action == "status":
         for name, record in {**runtime.state(), **read_state()}.items():
@@ -143,6 +145,23 @@ def main():
                 print(name, "running" if runtime.alive(record) else "stopped")
         return
     if args.action == "stop":
+        owned = {**runtime.state(), **read_state()}
+        if not args.force and any(runtime.alive(owned.get(name)) for name in ("api", "media-worker", "image-worker")):
+            profile=runtime.read_profile()
+            environment={**os.environ,**profile,"PYTHONUTF8":"1"}
+            sys.path.insert(0,str(ROOT/"api"))
+            os.environ.update(profile)
+            from app.database import SessionLocal
+            from app.maintenance import mode
+            with SessionLocal() as db:prior_mode=mode(db)
+            # Queries DB directly; no token or password is put in argv.
+            probe=subprocess.run([sys.executable,str(ROOT/"scripts/operations.py"),"pause","--timeout","30"],cwd=ROOT,env=environment,check=False,creationflags=runtime.NO_WINDOW)
+            if probe.returncode:
+                raise RuntimeError("Still draining tasks; services preserved. Resume maintenance or explicitly choose --force after checking results.")
+            if prior_mode == "running":
+                from sqlalchemy import text
+                with SessionLocal() as db:revision=db.scalar(text("SELECT revision FROM maintenance_control WHERE id=1"))
+                STOP_MARKER.write_text(json.dumps({"revision":revision}),encoding="utf-8")
         runtime.stop()
         records = read_state()
         for name in ("image-worker", "media-worker", "comfyui", "minio", "redis"):
@@ -179,20 +198,30 @@ def main():
     if not any(runtime.alive(owned.get(name)) for name in ("api", "media-worker", "image-worker")):
         subprocess.run([sys.executable, "-m", "alembic", "upgrade", "head"], cwd=ROOT / "api", env=env,
                        check=True, creationflags=runtime.NO_WINDOW)
+    if STOP_MARKER.exists():
+        sys.path.insert(0,str(ROOT/"api"));os.environ.update(profile)
+        from app.database import SessionLocal
+        from app.maintenance import resume
+        from sqlalchemy import text
+        expected=json.loads(STOP_MARKER.read_text(encoding="utf-8"))["revision"]
+        with SessionLocal() as db:
+            current=db.execute(text("SELECT mode,revision FROM maintenance_control WHERE id=1")).one()
+            if current.mode == "paused" and current.revision == expected:resume(db)
+        STOP_MARKER.unlink()
     tools = LOCAL / "tools"
     start_owned(
         "redis",
         [str(tools / "redis/redis-server.exe"), "../../redis.conf"],
         tools / "redis",
         env,
-        16390,
+        16391,
     )
     minio_env = {
         **env,
         "MINIO_ROOT_USER": profile["VOYAURA_MINIO_ACCESS_KEY"],
         "MINIO_ROOT_PASSWORD": profile["VOYAURA_MINIO_SECRET_KEY"],
         "MINIO_API_CORS_ALLOW_ORIGIN": profile["VOYAURA_CORS_ORIGINS"]
-        + ",http://127.0.0.1:5258",
+        + ",http://127.0.0.1:5270",
     }
     start_owned(
         "minio",
@@ -201,13 +230,13 @@ def main():
             "server",
             str(LOCAL / "minio-data"),
             "--address",
-            "127.0.0.1:19200",
+            "127.0.0.1:19300",
             "--console-address",
-            "127.0.0.1:19201",
+            "127.0.0.1:19301",
         ],
         ROOT,
         minio_env,
-        19200,
+        19300,
         "/minio/health/ready",
     )
     if profile.get("VOYAURA_IMAGE_PROVIDER") == "comfyui":

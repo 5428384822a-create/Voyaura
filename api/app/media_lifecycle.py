@@ -43,6 +43,10 @@ def sha256(path):
 
 
 def add_cleanup(db, *, user_id, kind, target_id, keys, **details):
+    if details.get("provider_jobs"):
+        detached = {job.provider_job_id for job in db.scalars(select(ImageGenerationJob).where(ImageGenerationJob.user_id == user_id))
+                    if (job.provider_metadata or {}).get("restore_provenance", {}).get("source_history_detached")}
+        details["provider_jobs"] = [value for value in details["provider_jobs"] if value not in detached]
     row = db.scalar(
         select(ObjectCleanup).where(
             ObjectCleanup.kind == kind, ObjectCleanup.target_id == target_id

@@ -69,7 +69,7 @@ jobs:
         working-directory: api
       - run: python -m app.seed
         working-directory: api
-      - run: python scripts/verify_postgres.py --phase r4
+      - run: python scripts/verify_postgres.py --phase hardening
 
   browser:
     runs-on: ubuntu-latest
@@ -99,6 +99,7 @@ jobs:
           name: browser-acceptance
           path: |
             .local/r4-browser.xml
+            .local/hardening-browser-shots/
             .local/r4-browser-shots/
             .local/r2-browser-shots/
             .local/r1-browser-shots/

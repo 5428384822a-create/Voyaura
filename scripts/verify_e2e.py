@@ -68,6 +68,7 @@ def main() -> int:
         "VITE_ENABLE_PLANNER_PRACTICE": "true",
         "VOYAURA_DEV_API_URL": f"http://127.0.0.1:{api_port}",
         "VOYAURA_E2E_OUTPUT": str(folder / "artifacts"),
+        "VOYAURA_E2E_PYTHON": sys.executable,
         "VOYAURA_E2E_TOKEN": token,
         "VOYAURA_E2E_API_URL": f"http://127.0.0.1:{api_port}/api/v1",
         "VOYAURA_E2E_WEB_URL": f"http://127.0.0.1:{web_port}",

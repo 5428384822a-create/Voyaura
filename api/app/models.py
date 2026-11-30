@@ -588,3 +588,27 @@ class WorkerHeartbeat(Base):
     status: Mapped[str] = mapped_column(String(16), default="running")
     current_job_id: Mapped[uuid.UUID | None] = mapped_column(nullable=True)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class MaintenanceControl(Base):
+    __tablename__ = "maintenance_control"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    mode: Mapped[str] = mapped_column(String(16), default="running")
+    revision: Mapped[int] = mapped_column(Integer, default=0)
+    changed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class ApiWriteLease(Base):
+    __tablename__ = "api_write_leases"
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+
+
+class RestoreBinding(Base):
+    __tablename__="restore_binding"
+    id: Mapped[int]=mapped_column(primary_key=True)
+    bucket: Mapped[str]=mapped_column(String(128))
+    endpoint: Mapped[str]=mapped_column(String(300))
+    provider_root: Mapped[str | None]=mapped_column(String(1000),nullable=True)
+    backup_id: Mapped[str]=mapped_column(String(64))
+    status: Mapped[str]=mapped_column(String(16),default="verified")

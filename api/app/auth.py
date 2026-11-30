@@ -1,6 +1,7 @@
 """Fail-closed single-owner access; this is not a multi-tenant account system."""
 
 import hmac
+from collections.abc import AsyncIterator
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Request
@@ -11,6 +12,7 @@ from sqlalchemy.orm import Session
 from app.config import settings
 from app.database import get_db
 from app.errors import AppError
+from app.maintenance import admitted_write, validate_binding
 from app.models import User
 from app.schemas import UserOut
 
@@ -22,7 +24,7 @@ async def get_actor(
     request: Request,
     db: Annotated[Session, Depends(get_db)],
     credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)],
-) -> User:
+) -> AsyncIterator[User]:
     configured = settings.auth_token
     if len(configured) < 32:
         raise AppError(
@@ -38,6 +40,7 @@ async def get_actor(
     actor = db.scalar(select(User).where(User.username == settings.auth_username))
     if actor is None:
         raise AppError("AUTH_ACCOUNT_NOT_FOUND", "访问凭证对应的账户尚未初始化。", status_code=503)
+    validate_binding(db)
     db.info["actor_id"] = actor.id
     db.info["actor_username"] = actor.username
     for supplied in request.query_params.getlist("username"):
@@ -52,7 +55,8 @@ async def get_actor(
         if isinstance(payload, dict) and "username" in payload:
             require_actor_username(db, payload["username"])
     request.state.actor_id = actor.id
-    return actor
+    with admitted_write(db, request.method):
+        yield actor
 
 
 def require_actor_username(db: Session, username: str) -> None:

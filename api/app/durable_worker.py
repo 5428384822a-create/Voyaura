@@ -78,6 +78,17 @@ def _run(kind, pulse):
     last_expiry_cleanup = 0
     while True:
         try:
+            from app.maintenance import mode, validate_binding
+            with SessionLocal() as control_db:
+                validate_binding(control_db)
+                paused = mode(control_db) == "paused"
+            if paused:
+                pulse.current = None
+                pulse.status = "paused"
+                if args.once:return 0
+                time.sleep(1)
+                continue
+            pulse.status = "running"
             if kind == "media" and time.monotonic() - last_expiry_cleanup > 60:
                 from app.media_cleanup import cleanup_expired_media_uploads
 
