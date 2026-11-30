@@ -895,6 +895,19 @@
             ],
             "title": "Activities"
           },
+          "budget_yuan": {
+            "anyOf": [
+              {
+                "maximum": 1000000.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Budget Yuan"
+          },
           "daily_end": {
             "anyOf": [
               {
@@ -927,6 +940,21 @@
             "title": "Expected Revision",
             "type": "integer"
           },
+          "expenses": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/Expense-Input"
+                },
+                "maxItems": 40,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expenses"
+          },
           "guide_references": {
             "anyOf": [
               {
@@ -941,6 +969,54 @@
               }
             ],
             "title": "Guide References"
+          },
+          "not_applicable_categories": {
+            "anyOf": [
+              {
+                "items": {
+                  "enum": [
+                    "tickets",
+                    "local_transport",
+                    "accommodation",
+                    "meals",
+                    "round_trip",
+                    "other"
+                  ],
+                  "type": "string"
+                },
+                "maxItems": 5,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Not Applicable Categories"
+          },
+          "party_size": {
+            "anyOf": [
+              {
+                "maximum": 20.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Party Size"
+          },
+          "start_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start Date"
           },
           "story_body": {
             "anyOf": [
@@ -967,12 +1043,164 @@
               }
             ],
             "title": "Title"
+          },
+          "venue_rules": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/VenueRule-Input"
+                },
+                "maxItems": 48,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Venue Rules"
           }
         },
         "required": [
           "expected_revision"
         ],
         "title": "DraftEdit",
+        "type": "object"
+      },
+      "Expense-Input": {
+        "additionalProperties": false,
+        "properties": {
+          "basis": {
+            "default": "estimate",
+            "enum": [
+              "estimate",
+              "user_declared"
+            ],
+            "title": "Basis",
+            "type": "string"
+          },
+          "category": {
+            "enum": [
+              "local_transport",
+              "accommodation",
+              "meals",
+              "round_trip",
+              "other"
+            ],
+            "title": "Category",
+            "type": "string"
+          },
+          "label": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Label",
+            "type": "string"
+          },
+          "note": {
+            "default": "",
+            "maxLength": 300,
+            "title": "Note",
+            "type": "string"
+          },
+          "per_person": {
+            "default": false,
+            "title": "Per Person",
+            "type": "boolean"
+          },
+          "quantity": {
+            "default": 1,
+            "maximum": 1000.0,
+            "minimum": 1.0,
+            "title": "Quantity",
+            "type": "integer"
+          },
+          "unit_amount_yuan": {
+            "anyOf": [
+              {
+                "maximum": 1000000.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit Amount Yuan"
+          }
+        },
+        "required": [
+          "category",
+          "label"
+        ],
+        "title": "Expense",
+        "type": "object"
+      },
+      "Expense-Output": {
+        "additionalProperties": false,
+        "properties": {
+          "basis": {
+            "default": "estimate",
+            "enum": [
+              "estimate",
+              "user_declared"
+            ],
+            "title": "Basis",
+            "type": "string"
+          },
+          "category": {
+            "enum": [
+              "local_transport",
+              "accommodation",
+              "meals",
+              "round_trip",
+              "other"
+            ],
+            "title": "Category",
+            "type": "string"
+          },
+          "label": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Label",
+            "type": "string"
+          },
+          "note": {
+            "default": "",
+            "maxLength": 300,
+            "title": "Note",
+            "type": "string"
+          },
+          "per_person": {
+            "default": false,
+            "title": "Per Person",
+            "type": "boolean"
+          },
+          "quantity": {
+            "default": 1,
+            "maximum": 1000.0,
+            "minimum": 1.0,
+            "title": "Quantity",
+            "type": "integer"
+          },
+          "unit_amount_yuan": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit Amount Yuan"
+          }
+        },
+        "required": [
+          "category",
+          "label"
+        ],
+        "title": "Expense",
         "type": "object"
       },
       "GuideReference": {
@@ -1132,6 +1360,67 @@
           "disclosure"
         ],
         "title": "ImageCompanionOut",
+        "type": "object"
+      },
+      "ImageJobCloseDraft": {
+        "properties": {
+          "acknowledge": {
+            "default": false,
+            "title": "Acknowledge",
+            "type": "boolean"
+          },
+          "confirmation_token": {
+            "maxLength": 200,
+            "minLength": 20,
+            "title": "Confirmation Token",
+            "type": "string"
+          },
+          "username": {
+            "default": "AuroraRovella",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Username",
+            "type": "string"
+          }
+        },
+        "required": [
+          "confirmation_token"
+        ],
+        "title": "ImageJobCloseDraft",
+        "type": "object"
+      },
+      "ImageJobClosePreviewOut": {
+        "properties": {
+          "confirmation_token": {
+            "title": "Confirmation Token",
+            "type": "string"
+          },
+          "job_id": {
+            "format": "uuid",
+            "title": "Job Id",
+            "type": "string"
+          },
+          "notice": {
+            "title": "Notice",
+            "type": "string"
+          },
+          "reason": {
+            "enum": [
+              "provider_reported_error",
+              "prompt_not_submitted",
+              "original_local_process_replaced"
+            ],
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "job_id",
+          "reason",
+          "notice",
+          "confirmation_token"
+        ],
+        "title": "ImageJobClosePreviewOut",
         "type": "object"
       },
       "ImageJobCreateDraft": {
@@ -1361,7 +1650,8 @@
               "running",
               "succeeded",
               "failed",
-              "unknown"
+              "unknown",
+              "closed"
             ],
             "title": "Status",
             "type": "string"
@@ -1797,7 +2087,8 @@
               "running",
               "succeeded",
               "failed",
-              "unknown"
+              "unknown",
+              "closed"
             ],
             "title": "Status",
             "type": "string"
@@ -3688,6 +3979,27 @@
         "title": "MediaUploadPreviewOut",
         "type": "object"
       },
+      "OpeningInterval": {
+        "additionalProperties": false,
+        "properties": {
+          "end": {
+            "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$",
+            "title": "End",
+            "type": "string"
+          },
+          "start": {
+            "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$",
+            "title": "Start",
+            "type": "string"
+          }
+        },
+        "required": [
+          "start",
+          "end"
+        ],
+        "title": "OpeningInterval",
+        "type": "object"
+      },
       "PlanningIntent": {
         "additionalProperties": false,
         "properties": {
@@ -4697,7 +5009,7 @@
             "type": "string"
           },
           "proposed": {
-            "$ref": "#/components/schemas/RunCreate"
+            "$ref": "#/components/schemas/RunCreate-Output"
           },
           "requires_user_application": {
             "title": "Requires User Application",
@@ -4735,7 +5047,7 @@
             "type": "boolean"
           },
           "current": {
-            "$ref": "#/components/schemas/RunCreate"
+            "$ref": "#/components/schemas/RunCreate-Input"
           },
           "message": {
             "maxLength": 1500,
@@ -5013,7 +5325,7 @@
         "title": "RouteStepOut",
         "type": "object"
       },
-      "RunCreate": {
+      "RunCreate-Input": {
         "additionalProperties": false,
         "properties": {
           "allow_external": {
@@ -5102,6 +5414,14 @@
             "title": "Days",
             "type": "integer"
           },
+          "expenses": {
+            "items": {
+              "$ref": "#/components/schemas/Expense-Input"
+            },
+            "maxItems": 40,
+            "title": "Expenses",
+            "type": "array"
+          },
           "goal": {
             "maxLength": 1500,
             "minLength": 2,
@@ -5175,6 +5495,22 @@
             "title": "Must Visit",
             "type": "array"
           },
+          "not_applicable_categories": {
+            "items": {
+              "enum": [
+                "tickets",
+                "local_transport",
+                "accommodation",
+                "meals",
+                "round_trip",
+                "other"
+              ],
+              "type": "string"
+            },
+            "maxItems": 5,
+            "title": "Not Applicable Categories",
+            "type": "array"
+          },
           "pace": {
             "default": "balanced",
             "enum": [
@@ -5183,6 +5519,13 @@
             ],
             "title": "Pace",
             "type": "string"
+          },
+          "party_size": {
+            "default": 1,
+            "maximum": 20.0,
+            "minimum": 1.0,
+            "title": "Party Size",
+            "type": "integer"
           },
           "previous_run_id": {
             "anyOf": [
@@ -5230,6 +5573,280 @@
               }
             ],
             "title": "Trip Id"
+          },
+          "venue_rules": {
+            "items": {
+              "$ref": "#/components/schemas/VenueRule-Input"
+            },
+            "maxItems": 48,
+            "title": "Venue Rules",
+            "type": "array"
+          }
+        },
+        "required": [
+          "client_request_id",
+          "goal",
+          "start_date"
+        ],
+        "title": "RunCreate",
+        "type": "object"
+      },
+      "RunCreate-Output": {
+        "additionalProperties": false,
+        "properties": {
+          "allow_external": {
+            "default": false,
+            "title": "Allow External",
+            "type": "boolean"
+          },
+          "allow_memory_access": {
+            "default": false,
+            "title": "Allow Memory Access",
+            "type": "boolean"
+          },
+          "allow_model": {
+            "default": false,
+            "title": "Allow Model",
+            "type": "boolean"
+          },
+          "budget_yuan": {
+            "anyOf": [
+              {
+                "maximum": 1000000.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Budget Yuan"
+          },
+          "candidates": {
+            "items": {
+              "$ref": "#/components/schemas/UserCandidate"
+            },
+            "maxItems": 12,
+            "title": "Candidates",
+            "type": "array"
+          },
+          "chat_message": {
+            "anyOf": [
+              {
+                "maxLength": 1500,
+                "minLength": 2,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Chat Message"
+          },
+          "city_adcode": {
+            "default": "440100",
+            "pattern": "^\\d{6}$",
+            "title": "City Adcode",
+            "type": "string"
+          },
+          "city_name": {
+            "default": "广州市",
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "City Name",
+            "type": "string"
+          },
+          "client_request_id": {
+            "format": "uuid",
+            "title": "Client Request Id",
+            "type": "string"
+          },
+          "daily_end": {
+            "default": "18:00",
+            "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$",
+            "title": "Daily End",
+            "type": "string"
+          },
+          "daily_start": {
+            "default": "09:00",
+            "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$",
+            "title": "Daily Start",
+            "type": "string"
+          },
+          "days": {
+            "default": 2,
+            "maximum": 4.0,
+            "minimum": 1.0,
+            "title": "Days",
+            "type": "integer"
+          },
+          "expenses": {
+            "items": {
+              "$ref": "#/components/schemas/Expense-Output"
+            },
+            "maxItems": 40,
+            "title": "Expenses",
+            "type": "array"
+          },
+          "goal": {
+            "maxLength": 1500,
+            "minLength": 2,
+            "title": "Goal",
+            "type": "string"
+          },
+          "guide_references": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/GuideReference"
+                },
+                "maxItems": 12,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Guide References"
+          },
+          "interests": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 3,
+            "title": "Interests",
+            "type": "array"
+          },
+          "kind": {
+            "default": "plan",
+            "enum": [
+              "plan",
+              "story"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "memory_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 40,
+            "title": "Memory Ids",
+            "type": "array"
+          },
+          "memory_revisions": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "integer"
+                },
+                "maxProperties": 40,
+                "propertyNames": {
+                  "format": "uuid"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Memory Revisions"
+          },
+          "must_visit": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 3,
+            "title": "Must Visit",
+            "type": "array"
+          },
+          "not_applicable_categories": {
+            "items": {
+              "enum": [
+                "tickets",
+                "local_transport",
+                "accommodation",
+                "meals",
+                "round_trip",
+                "other"
+              ],
+              "type": "string"
+            },
+            "maxItems": 5,
+            "title": "Not Applicable Categories",
+            "type": "array"
+          },
+          "pace": {
+            "default": "balanced",
+            "enum": [
+              "relaxed",
+              "balanced"
+            ],
+            "title": "Pace",
+            "type": "string"
+          },
+          "party_size": {
+            "default": 1,
+            "maximum": 20.0,
+            "minimum": 1.0,
+            "title": "Party Size",
+            "type": "integer"
+          },
+          "previous_run_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Previous Run Id"
+          },
+          "selected_pois": {
+            "items": {
+              "$ref": "#/components/schemas/SelectedPoi"
+            },
+            "maxItems": 12,
+            "title": "Selected Pois",
+            "type": "array"
+          },
+          "start_date": {
+            "format": "date",
+            "title": "Start Date",
+            "type": "string"
+          },
+          "transport": {
+            "default": "transit",
+            "enum": [
+              "walking",
+              "transit",
+              "driving"
+            ],
+            "title": "Transport",
+            "type": "string"
+          },
+          "trip_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trip Id"
+          },
+          "venue_rules": {
+            "items": {
+              "$ref": "#/components/schemas/VenueRule-Output"
+            },
+            "maxItems": 48,
+            "title": "Venue Rules",
+            "type": "array"
           }
         },
         "required": [
@@ -6864,6 +7481,175 @@
         "title": "ValidationError",
         "type": "object"
       },
+      "VenueRule-Input": {
+        "additionalProperties": false,
+        "properties": {
+          "candidate_id": {
+            "maxLength": 160,
+            "minLength": 1,
+            "title": "Candidate Id",
+            "type": "string"
+          },
+          "checked_at": {
+            "format": "date-time",
+            "title": "Checked At",
+            "type": "string"
+          },
+          "closed": {
+            "default": false,
+            "title": "Closed",
+            "type": "boolean"
+          },
+          "intervals": {
+            "items": {
+              "$ref": "#/components/schemas/OpeningInterval"
+            },
+            "maxItems": 8,
+            "title": "Intervals",
+            "type": "array"
+          },
+          "note": {
+            "default": "",
+            "maxLength": 500,
+            "title": "Note",
+            "type": "string"
+          },
+          "reservation": {
+            "default": "unknown",
+            "enum": [
+              "unknown",
+              "required",
+              "user_confirmed",
+              "unavailable",
+              "not_required"
+            ],
+            "title": "Reservation",
+            "type": "string"
+          },
+          "source_url": {
+            "anyOf": [
+              {
+                "maxLength": 1000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Url"
+          },
+          "ticket_price_yuan": {
+            "anyOf": [
+              {
+                "maximum": 100000.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ticket Price Yuan"
+          },
+          "valid_on": {
+            "format": "date",
+            "title": "Valid On",
+            "type": "string"
+          }
+        },
+        "required": [
+          "candidate_id",
+          "valid_on",
+          "checked_at"
+        ],
+        "title": "VenueRule",
+        "type": "object"
+      },
+      "VenueRule-Output": {
+        "additionalProperties": false,
+        "properties": {
+          "candidate_id": {
+            "maxLength": 160,
+            "minLength": 1,
+            "title": "Candidate Id",
+            "type": "string"
+          },
+          "checked_at": {
+            "format": "date-time",
+            "title": "Checked At",
+            "type": "string"
+          },
+          "closed": {
+            "default": false,
+            "title": "Closed",
+            "type": "boolean"
+          },
+          "intervals": {
+            "items": {
+              "$ref": "#/components/schemas/OpeningInterval"
+            },
+            "maxItems": 8,
+            "title": "Intervals",
+            "type": "array"
+          },
+          "note": {
+            "default": "",
+            "maxLength": 500,
+            "title": "Note",
+            "type": "string"
+          },
+          "reservation": {
+            "default": "unknown",
+            "enum": [
+              "unknown",
+              "required",
+              "user_confirmed",
+              "unavailable",
+              "not_required"
+            ],
+            "title": "Reservation",
+            "type": "string"
+          },
+          "source_url": {
+            "anyOf": [
+              {
+                "maxLength": 1000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Url"
+          },
+          "ticket_price_yuan": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ticket Price Yuan"
+          },
+          "valid_on": {
+            "format": "date",
+            "title": "Valid On",
+            "type": "string"
+          }
+        },
+        "required": [
+          "candidate_id",
+          "valid_on",
+          "checked_at"
+        ],
+        "title": "VenueRule",
+        "type": "object"
+      },
       "VisitedCityOut": {
         "properties": {
           "adcode": {
@@ -7622,7 +8408,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/RunCreate"
+                "$ref": "#/components/schemas/RunCreate-Input"
               }
             }
           },
@@ -9403,6 +10189,122 @@
         ]
       }
     },
+    "/api/v1/image-jobs/{job_id}/close-confirm": {
+      "post": {
+        "operationId": "confirm_image_close_api_v1_image_jobs__job_id__close_confirm_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Job Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImageJobCloseDraft"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImageJobOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Confirm Image Close",
+        "tags": [
+          "image-generation"
+        ]
+      }
+    },
+    "/api/v1/image-jobs/{job_id}/close-preview": {
+      "post": {
+        "operationId": "preview_image_close_api_v1_image_jobs__job_id__close_preview_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Job Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImageJobReconcileDraft"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImageJobClosePreviewOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Preview Image Close",
+        "tags": [
+          "image-generation"
+        ]
+      }
+    },
     "/api/v1/image-jobs/{job_id}/delete-confirm": {
       "post": {
         "operationId": "confirm_image_job_delete_api_v1_image_jobs__job_id__delete_confirm_post",
@@ -9706,6 +10608,30 @@
         "summary": "Get Map Overview",
         "tags": [
           "map"
+        ]
+      }
+    },
+    "/api/v1/system/readiness": {
+      "get": {
+        "operationId": "readiness_api_v1_system_readiness_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Readiness",
+        "tags": [
+          "system-readiness"
         ]
       }
     },

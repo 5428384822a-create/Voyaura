@@ -72,6 +72,8 @@ import {
   isPracticeRequest,
   practiceBrief as createPracticeBrief,
 } from '../content/plannerPractice'
+import PlanAssurancePanel from '../components/PlanAssurancePanel.vue'
+import type { DraftEdit } from '../api/agent'
 import type { DiscoveryIntent } from '../content/discovery'
 
 const props = defineProps<{
@@ -93,6 +95,7 @@ const emit = defineEmits<{
   runCreated: [run: AgentRun]
   tripMemories: [id: string, runId?: string]
 }>()
+const assuranceDirty = ref(false)
 const mode = ref<'plan' | 'story'>(props.initialKind ?? 'plan')
 const storySourceIds = ref<string[]>([])
 const defaultCities = [
@@ -296,6 +299,7 @@ const unsavedChanges = computed(() => {
     (briefVisible && briefFingerprint() !== briefBaseline.value) ||
     storyEdited ||
     scheduleEdited ||
+    assuranceDirty.value ||
     editingActivities.value ||
     (mode.value === 'plan' && (
       Boolean(chatMessage.value.trim() || guideName.value.trim() || guideExcerpt.value.trim() || guideUrl.value.trim()) ||
@@ -1102,8 +1106,16 @@ async function editDraft(excluded?: string) {
     busy.value = false
   }
 }
+async function applyAssurance(draft: Partial<DraftEdit>) {
+  if (!run.value || busy.value) return
+  busy.value = true; error.value = ''; clearConfirmation()
+  try { useRun(await editAgentDraft(run.value.id, { ...draft, expected_revision:run.value.revision })); await loadHistory() }
+  catch (value) { reportError(value) }
+  finally { busy.value = false }
+}
 async function previewSave() {
   if (!run.value || guidesNeedApply.value) return
+  if (assuranceDirty.value) { error.value = '请先应用费用与日期核对，再读取保存摘要。'; return }
   busy.value = true
   error.value = ''
   try {
@@ -2319,7 +2331,8 @@ function eventLabel(status: string) {
                         这一天还没有安排地点，可继续补充。
                       </li>
                     </ol>
-                    <div v-if="run.result.validation" class="budget-summary">
+                    <PlanAssurancePanel :run="run" :busy="busy" @apply="applyAssurance" @dirty="assuranceDirty = $event; $event && clearConfirmation()" />
+                    <div v-if="run.result.validation && !run.result.validation.costs" class="budget-summary">
                       <span class="budget-symbol"><Wallet :size="20" /></span>
                       <div>
                         <small>景点费用，先心里有数</small

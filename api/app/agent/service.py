@@ -216,6 +216,8 @@ def out(db: Session, run: AgentRun) -> RunOut:
 
 
 def build_plan(request: dict, candidates: list[dict], evidence_legs: list[dict]) -> dict:
+    if any(rule["candidate_id"] not in {c["id"] for c in candidates} for rule in request.get("venue_rules", [])):
+        raise AppError("PLAN_ASSURANCE_INVALID", "日期资料中包含不属于当前候选的地点。", status_code=422)
     excluded = request.get("excluded_candidate_ids", [])
     active = [
         c for c in candidates if c["id"] not in excluded
@@ -239,7 +241,7 @@ def build_plan(request: dict, candidates: list[dict], evidence_legs: list[dict])
         groups = groups_for_plan(request, active)
     days = assemble_days(request, groups, evidence_legs)
     validation = validate_plan(request, active, days)
-    warnings = ["本版为城市日间活动草案；不包含机票、酒店、餐饮、预约与返程，不提供全局最优保证。"]
+    warnings = ["日程为城市日间安排；附加费用按用户填写计算，开放与预约按日期核对，不代表已完成预订。"]
     if any(c["stay_source"] == "planning_assumption" for c in active):
         warnings.append("缺少攻略的景点按类别与旅行节奏估算停留时长。")
     if unmatched_guides:
@@ -280,7 +282,7 @@ def build_plan(request: dict, candidates: list[dict], evidence_legs: list[dict])
         "summary": (
             f"已生成{request['days']}天城市活动草案，待核实开放、费用及完整交通条件。"
             if active
-            else "本次没有查到可用地点。可以搜索具体地名，或先试用离线演练。"
+            else "本次没有查到可用地点，请补充具体地名或调整查询条件。"
         ),
         "warnings": warnings,
         "unknowns": unknowns,
@@ -489,7 +491,7 @@ def create_run(db: Session, actor: User, payload: RunCreate, client: AMapClient)
                 if previous:
                     fields = (
                         "city_adcode", "city_name", "start_date", "days", "daily_start", "daily_end",
-                        "budget_yuan", "transport", "pace", "interests", "must_visit",
+                        "budget_yuan", "party_size", "expenses", "not_applicable_categories", "venue_rules", "transport", "pace", "interests", "must_visit",
                         "candidates", "stops_per_day", "rest_minutes", "avoid_places",
                     )
                     request.update({key: previous.request_snapshot[key] for key in fields
@@ -618,7 +620,7 @@ def edit_run(db: Session, actor: User, run_id: uuid.UUID, edit: DraftEdit) -> Ag
         raise AppError("AGENT_REVISION_CONFLICT", "草稿已被修改，请刷新。", status_code=409)
     request, result = copy.deepcopy(run.request_snapshot), copy.deepcopy(run.result_snapshot)
     if run.kind == "story":
-        if edit.excluded_candidate_ids is not None or edit.daily_end is not None or edit.guide_references is not None or edit.activities is not None:
+        if edit.model_fields_set & {"start_date", "budget_yuan", "party_size", "expenses", "not_applicable_categories", "venue_rules", "excluded_candidate_ids", "daily_end", "guide_references", "activities"}:
             raise AppError("AGENT_WRONG_EDIT_KIND", "故事仅支持标题与正文编辑。", status_code=422)
         if not result.get("source_memories"):
             raise AppError(
@@ -633,6 +635,25 @@ def edit_run(db: Session, actor: User, run_id: uuid.UUID, edit: DraftEdit) -> Ag
                 result["story_sections"] = []
                 result["source_mapping"] = "document_level_after_user_edit"
     else:
+        from types import SimpleNamespace
+
+        from app.agent.schemas import validate_assurance
+        for key in ("start_date", "budget_yuan", "party_size", "expenses", "not_applicable_categories", "venue_rules"):
+            if key in edit.model_fields_set:
+                value = getattr(edit, key)
+                if value is None and key != "budget_yuan":
+                    raise AppError("PLAN_ASSURANCE_INVALID", "该字段不能为null；清空明细请使用空列表。", status_code=422)
+                request[key] = edit.model_dump(mode="json")[key]
+        try:
+            from app.agent.assurance import Expense, VenueRule
+            validate_assurance(SimpleNamespace(expenses=[Expense.model_validate(item) for item in request.get("expenses", [])],
+                not_applicable_categories=request.get("not_applicable_categories", []),
+                venue_rules=[VenueRule.model_validate(item) for item in request.get("venue_rules", [])]))
+        except ValueError as exc:
+            raise AppError("PLAN_ASSURANCE_INVALID", str(exc), status_code=422) from exc
+        valid_ids = {c["id"] for c in result.get("candidates", [])}
+        if any(rule["candidate_id"] not in valid_ids for rule in request.get("venue_rules", [])):
+            raise AppError("PLAN_ASSURANCE_INVALID", "核对资料只能属于当前候选地点。", status_code=422)
         if edit.story_body is not None:
             raise AppError("AGENT_WRONG_EDIT_KIND", "行程不接收故事正文。", status_code=422)
         if edit.activities is not None:
@@ -715,6 +736,14 @@ def edit_run(db: Session, actor: User, run_id: uuid.UUID, edit: DraftEdit) -> Ag
     return run
 
 
+def require_current_plan_evidence(run):
+    if run.kind != "plan" or not run.result_snapshot.get("validation", {}).get("costs"):
+        return
+    fresh = build_plan(run.request_snapshot, run.result_snapshot.get("candidates", []), run.result_snapshot.get("evidence_legs", []))
+    if digest(fresh["validation"]) != digest(run.result_snapshot.get("validation")) or digest(fresh["days"]) != digest(run.result_snapshot.get("days")):
+        raise AppError("PLAN_EVIDENCE_STALE", "核对资料的时效已变化，请重新检查后再保存。", status_code=409)
+
+
 def prepare_confirmation(db: Session, actor: User, run: AgentRun, revision: int) -> dict:
     if run.status != "awaiting_confirmation" or run.revision != revision:
         raise AppError(
@@ -724,6 +753,7 @@ def prepare_confirmation(db: Session, actor: User, run: AgentRun, revision: int)
         raise AppError(
             "AGENT_CONSTRAINTS_UNRESOLVED", "请先解决约束冲突或补充资料。", status_code=409
         )
+    require_current_plan_evidence(run)
     token = secrets.token_urlsafe(36)
     expires = datetime.now(UTC) + timedelta(seconds=AgentSettings().confirmation_ttl_seconds)
     content_digest = run_content_digest(run)
@@ -783,6 +813,7 @@ def confirm_run(db: Session, actor: User, run: AgentRun, payload: ConfirmRequest
         raise AppError(
             "AGENT_CONFIRMATION_EXPIRED", "确认已过期或状态变化，请重新预览。", status_code=409
         )
+    require_current_plan_evidence(run)
     if (
         run.result_snapshot["verification_status"] != "validated"
         and not payload.acknowledge_unverified

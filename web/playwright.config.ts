@@ -14,7 +14,7 @@ export default defineConfig({
     ['list'],
     ['junit', { outputFile: process.env.VOYAURA_E2E_REPORT ?? '../.local/r0-e2e.xml' }],
   ],
-  outputDir: '../.local/playwright-artifacts',
+  outputDir: process.env.VOYAURA_E2E_OUTPUT ?? '../.local/playwright-artifacts',
   use: {
     baseURL: process.env.VOYAURA_E2E_WEB_URL ?? 'http://127.0.0.1:5188',
     channel: process.env.VOYAURA_E2E_CHANNEL ?? 'chrome',

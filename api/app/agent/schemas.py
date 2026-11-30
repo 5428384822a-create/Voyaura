@@ -4,11 +4,24 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, model_validator
 
+from app.agent.assurance import Category, Expense, VenueRule
 from app.agent.guide_stays import guide_source, parse_visit_duration
 
 
 class StrictModel(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+
+def validate_assurance(value):
+    if len(value.not_applicable_categories or []) != len(set(value.not_applicable_categories or [])):
+        raise ValueError("不适用费用分类不能重复。")
+    if "tickets" in (value.not_applicable_categories or []):
+        raise ValueError("票价请逐个地点填写，免费请明确填0。")
+    if any(item.category in (value.not_applicable_categories or []) for item in (value.expenses or [])):
+        raise ValueError("费用明细不能同时标记为不适用。")
+    keys=[(rule.candidate_id,rule.valid_on) for rule in (value.venue_rules or [])]
+    if len(keys) != len(set(keys)):
+        raise ValueError("同一地点同一天只能有一份核对资料。")
 
 
 class UserCandidate(StrictModel):
@@ -59,6 +72,10 @@ class RunCreate(StrictModel):
     daily_start: str = Field(default="09:00", pattern=r"^([01]\d|2[0-3]):[0-5]\d$")
     daily_end: str = Field(default="18:00", pattern=r"^([01]\d|2[0-3]):[0-5]\d$")
     budget_yuan: float | None = Field(default=None, ge=0, le=1000000, allow_inf_nan=False)
+    party_size: int = Field(default=1, ge=1, le=20)
+    expenses: list[Expense] = Field(default_factory=list, max_length=40)
+    not_applicable_categories: list[Category] = Field(default_factory=list, max_length=5)
+    venue_rules: list[VenueRule] = Field(default_factory=list, max_length=48)
     transport: Literal["walking", "transit", "driving"] = "transit"
     pace: Literal["relaxed", "balanced"] = "balanced"
     interests: list[str] = Field(default_factory=list, max_length=3)
@@ -77,6 +94,9 @@ class RunCreate(StrictModel):
 
     @model_validator(mode="after")
     def check_constraints(self):
+        validate_assurance(self)
+        if self.kind == "story" and (self.expenses or self.venue_rules or self.not_applicable_categories or self.party_size != 1):
+            raise ValueError("故事不接收行程费用或开放资料。")
         if self.trip_id and (self.kind != "story" or not self.memory_ids):
             raise ValueError("旅行故事必须明确选择至少一条本次旅行的记录。")
         if self.trip_id and (not self.memory_revisions or set(self.memory_revisions) != set(self.memory_ids)
@@ -115,6 +135,12 @@ class ActivityPlacement(StrictModel):
 
 class DraftEdit(StrictModel):
     expected_revision: int = Field(ge=1)
+    start_date: date | None = None
+    budget_yuan: float | None = Field(default=None, ge=0, le=1000000, allow_inf_nan=False)
+    party_size: int | None = Field(default=None, ge=1, le=20)
+    expenses: list[Expense] | None = Field(default=None, max_length=40)
+    not_applicable_categories: list[Category] | None = Field(default=None, max_length=5)
+    venue_rules: list[VenueRule] | None = Field(default=None, max_length=48)
     title: str | None = Field(default=None, min_length=1, max_length=160)
     story_body: str | None = Field(default=None, min_length=1, max_length=16000)
     excluded_candidate_ids: list[str] | None = Field(default=None, max_length=12)

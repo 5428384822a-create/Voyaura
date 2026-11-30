@@ -28,6 +28,7 @@ ROOT = Path(__file__).resolve().parents[1]
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--production", action="store_true")
+    parser.add_argument("--r4", action="store_true", help="Run R3 regression with R4 isolated media services")
     args = parser.parse_args()
     profile = {
         k: v for k, v in dotenv_values(ROOT / ".local/api.env").items() if v is not None
@@ -36,17 +37,17 @@ def main():
         raise RuntimeError(
             "This acceptance requires the explicitly configured R3 localhost model."
         )
-    folder = ROOT / ".local" / ("r3-live-" + uuid.uuid4().hex[:10])
+    folder = ROOT / ".local" / (("r4-media-" if args.r4 else "r3-live-") + uuid.uuid4().hex[:10])
     folder.mkdir(parents=True)
     # This fixed local origin is included in R3 MinIO's explicit CORS allowlist.
-    web_port, api_port = 5238, free_port()
+    web_port, api_port = (5258 if args.r4 else 5238), free_port()
     with socket.socket() as sock:
         if sock.connect_ex(("127.0.0.1", web_port)) == 0:
             raise RuntimeError(
-                "R3 acceptance port 5238 is in use; its owner was preserved."
+                f"Acceptance port {web_port} is in use; its owner was preserved."
             )
     token = secrets.token_urlsafe(32)
-    bucket = "voyaura-r3-test-" + uuid.uuid4().hex[:16]
+    bucket = ("voyaura-r4-test-" if args.r4 else "voyaura-r3-test-") + uuid.uuid4().hex[:16]
     env = {
         **os.environ,
         **profile,
@@ -74,6 +75,9 @@ def main():
         "VOYAURA_E2E_WEB_URL": f"http://127.0.0.1:{web_port}",
         "VOYAURA_E2E_R3_REAL": "1",
         "VOYAURA_E2E_R3_FOLDER": str(folder),
+        "VOYAURA_E2E_R4_MEDIA": "1" if args.r4 else "0",
+        "VOYAURA_E2E_PYTHON": sys.executable,
+        "VOYAURA_E2E_OUTPUT": str(folder / "artifacts"),
         "VOYAURA_E2E_REPORT": str(folder / "browser.xml"),
     }
     # Public, credited photography; EXIF marker and the video below are explicitly

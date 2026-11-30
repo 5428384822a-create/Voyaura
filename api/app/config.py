@@ -59,6 +59,7 @@ class Settings(BaseSettings):
     comfyui_output_node_id: str = ""
     comfyui_timeout_seconds: int = 300
     comfyui_poll_interval_seconds: float = 1.5
+    comfyui_process_state_path: str = ""
     comfyui_managed_root: str = ""
     comfyui_sampler_node_id: str = ""
 

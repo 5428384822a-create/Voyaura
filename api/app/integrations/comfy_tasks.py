@@ -15,6 +15,7 @@ import httpx
 
 from app.config import settings
 from app.errors import AppError
+from app.image_recovery import local_instance
 from app.integrations.image_provider import ComfyUIImageProvider, GeneratedImage
 
 
@@ -61,7 +62,7 @@ class ReliableComfyProvider(ComfyUIImageProvider):
                     # This filename is unique to this DB task. It also permits
                     # scoped local cleanup if the process stops after upload.
                     on_submission(
-                        task_id, {"provider_files": [f"input/{filename}"], "stage": "uploading"}
+                        task_id, {"provider_files": [f"input/{filename}"], "stage": "uploading", "provider_instance": local_instance()}
                     )
                     with open(source_path, "rb") as source:
                         response = client.post(
@@ -80,6 +81,7 @@ class ReliableComfyProvider(ComfyUIImageProvider):
                         )
                     self._node(workflow, settings.comfyui_input_node_id, "image")["image"] = name
                     metadata = {
+                        "provider_instance": local_instance(),
                         "model_names": self._model_names(workflow),
                         "workflow_sha256": hashlib.sha256(
                             json.dumps(workflow, sort_keys=True).encode()

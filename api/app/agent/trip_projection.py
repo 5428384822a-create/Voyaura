@@ -8,6 +8,7 @@ from decimal import Decimal
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session, selectinload
 
+from app.agent.assurance import day_assurance, rules_for
 from app.agent.models import AgentRun, SavedArtifact, TripVersion
 from app.errors import AppError
 from app.models import ItineraryEvidence, ItineraryStop, TransferLeg, Trip, TripDay, User
@@ -88,12 +89,19 @@ def save_trip_version(db: Session, actor: User, run: AgentRun, artifact: SavedAr
             status="confirmed",
             start_time=time.fromisoformat(day["start"]),
             end_time=time.fromisoformat(day["end"]),
-            walking_intensity="unknown",
+            walking_intensity=("unknown" if not day["legs"] or any(leg.get("mode", request["transport"]) != "walking" or leg.get("distance_meters") is None for leg in day["legs"]) else
+                               "low" if sum(leg["distance_meters"] for leg in day["legs"]) <= 3000 else
+                               "moderate" if sum(leg["distance_meters"] for leg in day["legs"]) <= 8000 else "high"),
         )
         trip.days.append(projected)
         stops = {}
         for index, stop in enumerate(day["stops"], 1):
             candidate = by_id[stop["candidate_id"]]
+            matching_rules = rules_for(request, candidate, day["date"])
+            ticket = matching_rules[0].get("ticket_price_yuan") if matching_rules else candidate.get("cost_yuan")
+            assurance = stop.get("assurance") or day_assurance(request, candidate, day["date"])
+            if assurance["opening_status"] == "stale":
+                ticket = None
             record = ItineraryStop(
                 id=uuid.uuid4(),
                 sequence=index,
@@ -110,13 +118,10 @@ def save_trip_version(db: Session, actor: User, run: AgentRun, artifact: SavedAr
                 end_time=time.fromisoformat(stop["departure"]),
                 suggested_duration_minutes=stop["stay_minutes"],
                 opening_status="needs_verification",
-                opening_hours=(
-                    f"{candidate['opening_start']}—{candidate['opening_end']}"
-                    if candidate.get("opening_start") and candidate.get("opening_end")
-                    else None
-                ),
-                ticket_price_yuan=Decimal(str(candidate["cost_yuan"]))
-                if candidate.get("cost_yuan") is not None
+                opening_hours=(" / ".join(f"{start // 60:02d}:{start % 60:02d}—{end // 60:02d}:{end % 60:02d}"
+                                           for start, end in assurance["windows"]) or None),
+                ticket_price_yuan=Decimal(str(ticket))
+                if ticket is not None
                 else None,
                 verification_status="verified" if candidate["source"] == "amap" else "unverified",
                 status="confirmed",
@@ -138,6 +143,14 @@ def save_trip_version(db: Session, actor: User, run: AgentRun, artifact: SavedAr
                     usage_note="仅说明地点来源，不代表日期开放、完整费用或实际到访。",
                 )
             )
+            if matching_rules:
+                rule = matching_rules[0]
+                evidence_records.append(ItineraryEvidence(
+                    stop_id=record.id, evidence_type="opening_hours", provider="user_provided",
+                    external_id=candidate["id"], source_name=candidate["name"], source_url=rule.get("source_url"),
+                    queried_at=timestamp(rule["checked_at"]), confidence_status="unverified",
+                    value_snapshot=copy.deepcopy(assurance), usage_note=assurance["disclosure"],
+                ))
         for index, leg in enumerate(day["legs"], 1):
             projected.transfer_legs.append(
                 TransferLeg(

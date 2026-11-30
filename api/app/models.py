@@ -262,7 +262,7 @@ class ImageGenerationJob(Base):
     )
     caption_snapshot: Mapped[dict[str, object] | None] = mapped_column(JSON, nullable=True)
     companion_snapshot: Mapped[dict[str, object] | None] = mapped_column(JSON, nullable=True)
-    status: Mapped[Literal["queued", "running", "succeeded", "failed"]] = mapped_column(
+    status: Mapped[Literal["queued", "running", "succeeded", "failed", "unknown", "closed"]] = mapped_column(
         String(20), default="queued", index=True
     )
     provider_job_id: Mapped[str | None] = mapped_column(String(160), nullable=True)
@@ -579,3 +579,12 @@ class ItineraryEvidence(Base):
 
     trip: Mapped[Trip] = relationship(back_populates="evidence")
 
+
+
+class WorkerHeartbeat(Base):
+    __tablename__ = "worker_heartbeats"
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    kind: Mapped[str] = mapped_column(String(16))
+    status: Mapped[str] = mapped_column(String(16), default="running")
+    current_job_id: Mapped[uuid.UUID | None] = mapped_column(nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)

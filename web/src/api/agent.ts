@@ -61,6 +61,7 @@ export interface AgentCandidate extends UserCandidate {
   queried_at: string
 }
 export interface AgentStop {
+  assurance?: { date:string; opening_status:string; reservation_status:string; source:string; source_url:string|null; disclosure:string; evidence?: VenueRule | null }
   candidate_id: string
   name: string
   longitude: number
@@ -115,6 +116,7 @@ export interface AgentResult {
     checks: Array<{ code: string; status: string; message: string }>
     known_cost_yuan: number
     unknown_cost_count: number
+    costs?: PlanCosts
   }
   source_memories?: Array<{
     id: string
@@ -180,8 +182,26 @@ export interface Confirmation {
   summary: string
   requires_unverified_acknowledgement: boolean
 }
+export interface Expense {
+  category: string; label: string; unit_amount_yuan: number | null; quantity: number; per_person: boolean; basis: 'estimate' | 'user_declared'; note: string
+}
+export interface VenueRule {
+  candidate_id: string; valid_on: string; closed: boolean; intervals: Array<{start:string;end:string}>;
+  reservation: string; ticket_price_yuan: number | null; source_url: string | null; checked_at: string; note: string
+}
+export interface PlanCosts {
+  currency: 'CNY'; party_size: number; known_total_yuan: number; unknown_item_count: number; budget_status: string; budget_yuan: number | null; remaining_yuan: number | null; disclosure: string;
+  coverage: Array<{category:string;label:string;status:string;known_yuan:number}>;
+  items: Array<{category:string;label:string;unit_amount_yuan:number|null;amount_yuan:number|null;quantity:number;per_person:boolean;basis:string}>
+}
 export interface DraftEdit {
   expected_revision: number
+  start_date?: string
+  budget_yuan?: number | null
+  party_size?: number
+  expenses?: Expense[]
+  not_applicable_categories?: string[]
+  venue_rules?: VenueRule[]
   title?: string
   story_body?: string
   excluded_candidate_ids?: string[]

@@ -16,6 +16,7 @@ from app.routers import (
     map_overview,
     media_uploads,
     route_tools,
+    system_status,
     trip_records,
     trip_stories,
     trips,
@@ -49,6 +50,7 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+app.include_router(system_status.router, prefix="/api/v1")
 app.include_router(health.router)
 app.include_router(version.router)
 app.include_router(auth_router, prefix="/api/v1")

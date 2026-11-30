@@ -4,7 +4,8 @@
 import { expect, test, type APIRequestContext } from "@playwright/test";
 import { createHash, randomUUID } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
+import { execFileSync } from "node:child_process";
 
 test.skip(
   process.env.VOYAURA_E2E_R3_REAL !== "1",
@@ -237,6 +238,25 @@ test("R3真实链路：记录照片上传→私有扫描→视频播放→授权
   });
   await page.reload();
   await expect(page.locator(".studio-canvas img").last()).toBeVisible();
+
+  if(process.env.VOYAURA_E2E_R4_MEDIA === "1") {
+    // Explicit fault injection, not a claim that a real provider execution crashed.
+    const interrupted=execFileSync(process.env.VOYAURA_E2E_PYTHON!,[resolve('../scripts/r4_inject_interrupted_test.py'),job.id],{encoding:'utf8',env:process.env}).trim()
+    await page.reload()
+    await expect(page.locator('.studio-canvas')).toContainText('结果待核对')
+    await page.getByRole('button',{name:'核对并结束跟踪',exact:true}).click()
+    const close=page.getByRole('dialog',{name:'核对并结束本次跟踪'})
+    await expect(close).toContainText('没有提交生成')
+    await expect(close.getByRole('button',{name:'确认结束跟踪',exact:true})).toBeDisabled()
+    await close.getByRole('checkbox').check()
+    await close.getByRole('button',{name:'确认结束跟踪',exact:true}).click()
+    await expect(close).toHaveCount(0)
+    await expect(page.locator('.studio-canvas')).toContainText('已结束跟踪')
+    await page.screenshot({path:join(shots,'07-controlled-close.png'),fullPage:true})
+    expect((await get(request,`/image-jobs/${interrupted}`)).status).toBe('closed')
+    await post(request,`/image-jobs/${interrupted}/delete-confirm`,{client_request_id:randomUUID()})
+    writeFileSync(join(shots,'r4-recovery.json'),JSON.stringify({type:'explicit-upload-stage-fault-injection',provider_queries:'actual-local-ComfyUI',generation_submitted:false,closed_with_user_ack:true,delete_status:'deleted'},null,2))
+  }
 
   // Delete preview must disclose the generated work that will be removed.
   await page.goto(recordUrl);
