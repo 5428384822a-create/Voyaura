@@ -6,6 +6,7 @@ from collections.abc import Callable
 from datetime import UTC, datetime
 from itertools import pairwise, zip_longest
 from typing import TypeVar
+from zoneinfo import ZoneInfo
 
 import httpx
 from pydantic import Field
@@ -291,6 +292,8 @@ def amap_candidate(poi: AMapPoi, request: dict, trace: ToolTrace, *, required: b
         "queried_at": now_iso(),
         "stay_minutes": attraction_stay(poi, request["pace"]),
         "stay_source": "planning_assumption",
+        "opening_date": datetime.now(ZoneInfo("Asia/Shanghai")).date().isoformat(),
+        "opening_raw": poi.opening_hours,
         "opening_start": opening_start,
         "opening_end": opening_end,
         "cost_yuan": None,

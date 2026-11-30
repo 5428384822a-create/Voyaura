@@ -26,6 +26,7 @@ import {
 import ImageCompareSlider from '../components/ImageCompareSlider.vue'
 import UiButton from '../components/UiButton.vue'
 import UiStatus from '../components/UiStatus.vue'
+import ImageTaskCloseDialog from '../components/ImageTaskCloseDialog.vue'
 import ImageJobDeleteDialog from '../components/ImageJobDeleteDialog.vue'
 import type {
   AppErrorInfo,
@@ -36,6 +37,7 @@ import type {
 
 const emit = defineEmits<{ back: []; memories: [] }>()
 
+const closeTrackingId = ref<string | null>(null)
 const jobs = ref<ImageJob[]>([])
 const selectedId = ref<string | null>(null)
 const catalog = ref<ImageStyleCatalog | null>(null)
@@ -74,6 +76,7 @@ const statusText: Record<ImageJob['status'], string> = {
   succeeded: '生成完成',
   failed: '生成失败',
   unknown: '结果待核对',
+  closed: '已结束跟踪',
 }
 const captionLayoutLabels = {
   archive_band: '档案横带',
@@ -397,6 +400,7 @@ onBeforeUnmount(() => {
               </p>
               <p v-else>以实际任务状态为准，可以稍后回来查看。</p>
               <UiButton v-if="selectedJob.status === 'unknown'" variant="primary" @click="reconcile(selectedJob)">查询执行结果</UiButton>
+              <UiButton v-if="selectedJob.status === 'unknown'" @click="closeTrackingId = selectedJob.id">核对并结束跟踪</UiButton>
             </div>
           </section>
           <aside v-if="selectedJob" class="studio-inspector">
@@ -586,6 +590,7 @@ onBeforeUnmount(() => {
         </p>
       </div>
     </div>
+    <ImageTaskCloseDialog v-if="closeTrackingId" :job-id="closeTrackingId" @close="closeTrackingId = null" @completed="closeTrackingId = null; loadJobs(true)" />
     <ImageJobDeleteDialog
       v-if="deleteTarget"
       :phase="deletePhase"

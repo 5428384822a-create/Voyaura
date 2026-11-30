@@ -577,7 +577,7 @@ export interface ImageJobPreview {
 
 export interface ImageJob {
   id: string
-  status: 'queued' | 'running' | 'succeeded' | 'failed' | 'unknown'
+  status: 'queued' | 'running' | 'succeeded' | 'failed' | 'unknown' | 'closed'
   source_asset_id: string
   source_filename: string
   source_url: string | null

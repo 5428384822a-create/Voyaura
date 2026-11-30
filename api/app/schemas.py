@@ -782,7 +782,7 @@ class ImageJobPreviewOut(BaseModel):
 
 class ImageJobOut(BaseModel):
     id: uuid.UUID
-    status: Literal["queued", "running", "succeeded", "failed", "unknown"]
+    status: Literal["queued", "running", "succeeded", "failed", "unknown", "closed"]
     source_asset_id: uuid.UUID
     source_filename: str
     source_url: str | None = None
@@ -828,6 +828,19 @@ class ImageJobListOut(BaseModel):
     items: list[ImageJobOut]
 
 
+class ImageJobClosePreviewOut(BaseModel):
+    job_id: uuid.UUID
+    reason: Literal["provider_reported_error", "prompt_not_submitted", "original_local_process_replaced"]
+    notice: str
+    confirmation_token: str
+
+
+class ImageJobCloseDraft(BaseModel):
+    username: str = Field(default="AuroraRovella", min_length=1, max_length=64)
+    confirmation_token: str = Field(min_length=20, max_length=200)
+    acknowledge: bool = False
+
+
 class ImageJobReconcileDraft(BaseModel):
     username: str = Field(default="AuroraRovella", min_length=1, max_length=64)
 
@@ -848,7 +861,7 @@ class ImageJobDeletePreviewOut(BaseModel):
     city_name: str
     memory_title: str
     style: ImageStyleOut
-    status: Literal["queued", "running", "succeeded", "failed", "unknown"]
+    status: Literal["queued", "running", "succeeded", "failed", "unknown", "closed"]
     has_output: bool
     confirmation_notice: str = "确认后将永久删除生成图和任务记录，原始旅行照片不会被删除。"
 

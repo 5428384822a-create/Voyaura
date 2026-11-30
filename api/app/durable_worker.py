@@ -13,6 +13,7 @@ from app.errors import AppError
 from app.job_leases import MAX_ATTEMPTS, pending_ids
 from app.media_lifecycle import finish_cleanup, process_media_asset
 from app.models import ImageGenerationJob, MediaAsset, ObjectCleanup
+from app.worker_status import WorkerPulse
 
 log = logging.getLogger("voyaura.durable-worker")
 
@@ -58,7 +59,7 @@ def exhaust_leases(db):
     db.commit()
 
 
-def run(kind):
+def _run(kind, pulse):
     parser = argparse.ArgumentParser(description=f"Durable {kind} worker")
     parser.add_argument("--once", action="store_true")
     args = parser.parse_args()
@@ -93,7 +94,9 @@ def run(kind):
             for target_id in cleanups:
                 log.info("cleanup id=%s status=%s", target_id, finish_cleanup(target_id))
             for target_id in ids:
+                pulse.current = target_id
                 log.info("job id=%s status=%s", target_id, work(target_id))
+            pulse.current = None
             if args.once:
                 return 0
             try:
@@ -106,3 +109,8 @@ def run(kind):
             if args.once:
                 return 1
             time.sleep(2)
+
+
+def run(kind):
+    with WorkerPulse(kind) as pulse:
+        return _run(kind, pulse)

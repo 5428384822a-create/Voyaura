@@ -36,6 +36,8 @@ from app.models import (
 from app.schemas import (
     ImageCaptionOut,
     ImageCompanionOut,
+    ImageJobCloseDraft,
+    ImageJobClosePreviewOut,
     ImageJobCreateDraft,
     ImageJobCreateOut,
     ImageJobDeleteConfirmOut,
@@ -563,6 +565,8 @@ def reconcile_image_job(job_id: uuid.UUID, payload: ImageJobReconcileDraft,
     _, city, memory, source, job = require_job_context(db, username=payload.username, job_id=job_id)
     db.refresh(job, with_for_update=True)
     if job.status == "unknown" and not job.deletion_pending:
+        if job.work_token is not None:
+            raise AppError("IMAGE_RECOVERY_BUSY", "本地仍有任务租约，请稍后核对。", status_code=409, retryable=True)
         if job.submission_started_at is None or not job.provider_job_id:
             raise AppError("IMAGE_RESULT_UNRECOVERABLE", "缺少可查询的执行编号，需维护人员核对。", status_code=409)
         job.status = "running"
@@ -571,4 +575,24 @@ def reconcile_image_job(job_id: uuid.UUID, payload: ImageJobReconcileDraft,
         job.failure_code = None; job.failure_message = None
         db.commit()
         notify(queue, job.id)
+    return job_out(job, city=city, memory=memory, source=source, storage=storage)
+
+
+@router.post("/image-jobs/{job_id}/close-preview", response_model=ImageJobClosePreviewOut)
+def preview_image_close(job_id: uuid.UUID, payload: ImageJobReconcileDraft,
+                        db: Annotated[Session, Depends(get_db)]):
+    from app.image_recovery import close_preview
+    *_, job = require_job_context(db, username=payload.username, job_id=job_id)
+    return close_preview(job)
+
+
+@router.post("/image-jobs/{job_id}/close-confirm", response_model=ImageJobOut)
+def confirm_image_close(job_id: uuid.UUID, payload: ImageJobCloseDraft,
+                        db: Annotated[Session, Depends(get_db)],
+                        storage: Annotated[MediaStorage, Depends(get_media_storage)]):
+    from app.image_recovery import close_confirm
+    _, city, memory, source, job = require_job_context(db, username=payload.username, job_id=job_id)
+    db.refresh(job, with_for_update=True)
+    close_confirm(job, payload.confirmation_token, payload.acknowledge)
+    db.commit()
     return job_out(job, city=city, memory=memory, source=source, storage=storage)

@@ -3,6 +3,8 @@
 import math
 from datetime import date, timedelta
 
+from app.agent.assurance import cost_summary, day_assurance
+
 
 def minutes(value: str) -> int:
     hour, minute = value.split(":")
@@ -120,13 +122,20 @@ def assemble_days(request: dict, groups: list[list[dict]], legs: list[dict]) -> 
                     "queried_at": None,
                 }
                 arrival += leg["duration_minutes"] if leg["duration_minutes"] is not None else 30
-            if candidate["opening_start"]:
-                arrival = max(arrival, minutes(candidate["opening_start"]))
+            visit_date = (date.fromisoformat(request["start_date"]) + timedelta(days=index)).isoformat()
+            assurance = day_assurance(request, candidate, visit_date)
+            if assurance["windows"]:
+                feasible = [(max(arrival, start), end) for start, end in assurance["windows"]
+                            if max(arrival, start) + candidate["stay_minutes"] <= end]
+                if feasible:
+                    arrival = min(feasible)[0]
             departure = arrival + candidate["stay_minutes"]
             if latest is not None and not candidate["must_visit"]:
                 if quota is not None and len(stops) >= quota:
                     continue
-                closes = minutes(candidate["opening_end"]) if candidate["opening_end"] else latest
+                closes = latest
+                if assurance["windows"]:
+                    closes = max(end for start, end in assurance["windows"])
                 if departure > min(closes, latest):
                     continue
             if leg is not None:
@@ -142,6 +151,7 @@ def assemble_days(request: dict, groups: list[list[dict]], legs: list[dict]) -> 
                     "arrival": clock(arrival),
                     "departure": clock(now),
                     "stay_minutes": candidate["stay_minutes"],
+                    "assurance": assurance,
                     "stay_source": candidate.get("stay_source"),
                     "stay_references": candidate.get("stay_references", []),
                     "timing_basis": (
@@ -197,12 +207,20 @@ def validate_plan(request: dict, candidates: list[dict], days: list[dict]) -> di
     for day in days:
         for i, stop in enumerate(day["stops"]):
             item = by_id[stop["candidate_id"]]
-            if item["opening_start"] and item["opening_end"]:
-                opening_ok &= minutes(stop["arrival"]) >= minutes(
-                    item["opening_start"]
-                ) and minutes(stop["departure"]) <= minutes(item["opening_end"])
+            assurance = day_assurance(request, item, day["date"])
+            if assurance["opening_status"] == "closed":
+                opening_ok = False
+                unknowns.append(f"{item['name']}在{day['date']}被标记闭馆，请调整日期或地点。")
+            elif assurance["windows"]:
+                opening_ok &= any(minutes(stop["arrival"]) >= start and minutes(stop["departure"]) <= end
+                                  for start, end in assurance["windows"])
             else:
-                unknowns.append(f"{item['name']}的具体日期开放时间未核实。")
+                unknowns.append(f"{item['name']}在{day['date']}的开放时间{'已过期' if assurance['opening_status'] == 'stale' else '未核实'}。")
+            if assurance["reservation_status"] == "unavailable":
+                opening_ok = False
+                unknowns.append(f"{item['name']}的预约记录为不可用，请先调整安排。")
+            elif assurance["reservation_status"] in {"unknown", "required"}:
+                unknowns.append(f"{item['name']}的预约{'仍待办理' if assurance['reservation_status'] == 'required' else '条件待核实'}。")
             time_ok &= minutes(stop["departure"]) - minutes(stop["arrival"]) == item["stay_minutes"]
             if i:
                 leg = day["legs"][i - 1]
@@ -219,17 +237,13 @@ def validate_plan(request: dict, candidates: list[dict], days: list[dict]) -> di
     check("opening_windows", opening_ok, "已提供的开放窗口不得与停留时间冲突。")
     check("time_propagation", time_ok, "每日时间线包含停留及已有交通证据。")
     selected = [by_id[i] for i in visited]
-    known_cost = round(sum(c["cost_yuan"] or 0 for c in selected), 2)
-    missing_cost = sum(c["cost_yuan"] is None for c in selected)
+    costs = cost_summary(request, candidates, days)
+    known_cost = costs["known_total_yuan"]
+    missing_cost = costs["unknown_item_count"]
     if missing_cost:
-        unknowns.append(f"{missing_cost}个地点的费用未知，不能声称预算已通过。")
+        unknowns.append(f"{missing_cost}项费用或费用分类仍未知，不能声称全程预算已通过。")
     if request["budget_yuan"] is not None:
-        check(
-            "budget_lower_bound",
-            known_cost <= request["budget_yuan"],
-            "已知地点费用不得超过总预算。",
-        )
-    unknowns.append("住宿、餐饮、往返交通及预约余量未纳入本版已验证范围。")
+        check("budget_lower_bound", costs["budget_status"] != "over_budget", "已知费用总额不得超过本次全程预算。")
     if any(c["source"] == "user_provided" for c in selected):
         unknowns.append("用户提供地点及开放／费用信息尚未获得独立地图或官方核验。")
     unplaced = [c["name"] for c in candidates if c["id"] not in visited]
@@ -241,7 +255,8 @@ def validate_plan(request: dict, candidates: list[dict], days: list[dict]) -> di
         "verification_status": status,
         "checks": checks,
         "unknowns": list(dict.fromkeys(unknowns)),
+        "costs": costs,
         "known_cost_yuan": known_cost,
-        "unknown_cost_count": missing_cost,
+        "unknown_cost_count": sum(item["category"] == "tickets" and item["amount_yuan"] is None for item in costs["items"]),
         "unplaced_candidates": unplaced,
     }

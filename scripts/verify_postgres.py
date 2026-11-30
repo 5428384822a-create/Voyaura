@@ -19,6 +19,7 @@ def main() -> None:
         type=Path,
         help="Ignored local JSON with database_url; never commit it.",
     )
+    parser.add_argument("--phase", choices=["r3", "r4"], default="r3")
     args = parser.parse_args()
     url = (
         json.loads(args.url_file.read_text(encoding="utf-8"))["database_url"]
@@ -56,7 +57,8 @@ def main() -> None:
             "tests/test_trip_workflow.py",
             "tests/test_trip_memories.py",
             "tests/test_media_workflow.py",
-            "--junitxml=" + str(ROOT / ".local/r3-postgres.xml"),
+            *(["tests/test_plan_assurance.py", "tests/test_r4_recovery.py"] if args.phase == "r4" else []),
+            "--junitxml=" + str(ROOT / (".local/" + args.phase + "-postgres.xml")),
         ],
     ):
         subprocess.run(
