@@ -63,6 +63,29 @@ def fence_expired_api_writer(db):
     token = db.info.get("api_write_lease")
     if token is None:
         return
+    session_id = db.info.get("account_session_id")
+    if session_id:
+        from app.config import settings
+        from app.models import AccountSession
+
+        current = db.execute(
+            select(
+                AccountSession.revoked_at, AccountSession.expires_at, AccountSession.last_seen_at
+            )
+            .where(AccountSession.id == session_id)
+            .with_for_update()
+        ).first()
+        now = datetime.now(UTC)
+        if (
+            not current
+            or current.revoked_at
+            or utc(current.expires_at) <= now
+            or utc(current.last_seen_at)
+            <= now - timedelta(hours=min(max(settings.session_idle_hours, 1), 720))
+        ):
+            raise AppError(
+                "AUTH_SESSION_EXPIRED", "登录已失效，本次修改未保存，请重新登录。", status_code=401
+            )
     expires = db.scalar(select(ApiWriteLease.expires_at).where(ApiWriteLease.id == token))
     if expires is None or utc(expires) <= datetime.now(UTC):
         raise AppError(
@@ -227,7 +250,11 @@ def validate_binding(db):
     if row is None:
         return
     if row.status != "verified":
-        raise AppError("RESTORE_INCOMPLETE", "恢复尚未完整验证，实例保持暂停，请维护人员核对。",status_code=503)
+        raise AppError(
+            "RESTORE_INCOMPLETE",
+            "恢复尚未完整验证，实例保持暂停，请维护人员核对。",
+            status_code=503,
+        )
     if row.bucket != settings.minio_bucket or row.endpoint != settings.minio_endpoint:
         raise AppError(
             "RESTORE_STORAGE_BINDING_MISMATCH",

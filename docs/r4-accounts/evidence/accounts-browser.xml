@@ -1,0 +1,10 @@
+<testsuites id="" name="" tests="2" failures="0" skipped="0" errors="0" time="32.536776">
+<testsuite name="accounts.spec.ts" timestamp="2026-11-30T09:27:55.318Z" hostname="desktop" tests="1" failures="0" skipped="0" time="16.688" errors="0">
+<testcase name="账号：注册→保存旅行→刷新会话→双账号隔离→撤销其他设备→退出→切换账号" classname="accounts.spec.ts" time="16.688">
+</testcase>
+</testsuite>
+<testsuite name="accounts.spec.ts" timestamp="2026-11-30T09:27:55.318Z" hostname="mobile" tests="1" failures="0" skipped="0" time="12.922" errors="0">
+<testcase name="账号：注册→保存旅行→刷新会话→双账号隔离→撤销其他设备→退出→切换账号" classname="accounts.spec.ts" time="12.922">
+</testcase>
+</testsuite>
+</testsuites>

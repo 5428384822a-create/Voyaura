@@ -47,7 +47,7 @@ def require_visited_city(
     username: str,
     adcode: str,
 ) -> tuple[User, City, CityVisit]:
-    require_actor_username(db, username)
+    username = require_actor_username(db, username)
     user = db.scalar(select(User).where(User.username == username))
     if user is None:
         raise AppError("USER_NOT_FOUND", "找不到城市记忆所属的用户。", status_code=404)
@@ -206,7 +206,7 @@ def get_city_memories(
     adcode: Annotated[str, Path(min_length=6, max_length=12)],
     db: Annotated[Session, Depends(get_db)],
     storage: Annotated[MediaStorage, Depends(get_media_storage)],
-    username: Annotated[str, Query(min_length=1, max_length=64)] = "AuroraRovella",
+    username: Annotated[str | None, Query(min_length=1, max_length=64)] = None,
 ) -> CityMemoryDetailOut:
     user, city, visit = require_visited_city(db, username=username, adcode=adcode)
 

@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from datetime import timedelta
 from functools import lru_cache
 from typing import Never
+from urllib.parse import quote
 
 from minio import Minio
 from minio.error import S3Error
@@ -64,6 +65,8 @@ class MediaStorage:
             self._unavailable("presign_put", exc)
 
     def presigned_get(self, storage_key: str, expires: timedelta) -> str:
+        if settings.auth_mode == "accounts":
+            return "/api/v1/private-media/" + quote(storage_key, safe="/")
         self.ensure_bucket()
         try:
             return self.client.presigned_get_object(self.bucket, storage_key, expires=expires)
@@ -77,6 +80,8 @@ class MediaStorage:
         *,
         filename: str,
     ) -> str:
+        if settings.auth_mode == "accounts":
+            return "/api/v1/private-media/" + quote(storage_key, safe="/") + "?download=true"
         self.ensure_bucket()
         safe_filename = (
             "".join(

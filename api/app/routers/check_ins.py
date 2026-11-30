@@ -22,7 +22,7 @@ router = APIRouter(prefix="/check-ins", tags=["check-ins"])
 
 
 def require_user(db: Session, username: str) -> User:
-    require_actor_username(db, username)
+    username = require_actor_username(db, username)
     user = db.scalar(select(User).where(User.username == username))
     if user is None:
         raise AppError("USER_NOT_FOUND", "找不到要点亮城市的用户。", status_code=404)

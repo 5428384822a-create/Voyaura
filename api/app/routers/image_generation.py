@@ -115,7 +115,7 @@ def require_source(
     username: str,
     asset_id: uuid.UUID,
 ) -> tuple[User, City, CityMemory, MediaAsset]:
-    require_actor_username(db, username)
+    username = require_actor_username(db, username)
     row = db.execute(
         select(User, City, CityMemory, MediaAsset)
         .join(CityMemory, CityMemory.user_id == User.id)
@@ -235,7 +235,7 @@ def require_job_context(
     username: str,
     job_id: uuid.UUID,
 ) -> tuple[User, City, CityMemory, MediaAsset, ImageGenerationJob]:
-    require_actor_username(db, username)
+    username = require_actor_username(db, username)
     row = db.execute(
         select(User, City, CityMemory, MediaAsset, ImageGenerationJob)
         .join(ImageGenerationJob, ImageGenerationJob.user_id == User.id)
@@ -421,11 +421,11 @@ def create_image_job(
 def list_image_jobs(
     db: Annotated[Session, Depends(get_db)],
     storage: Annotated[MediaStorage, Depends(get_media_storage)],
-    username: Annotated[str, Query(min_length=1, max_length=64)] = "AuroraRovella",
+    username: Annotated[str | None, Query(min_length=1, max_length=64)] = None,
     favorite_only: bool = False,
     limit: Annotated[int, Query(ge=1, le=100)] = 50,
 ) -> ImageJobListOut:
-    require_actor_username(db, username)
+    username = require_actor_username(db, username)
     statement = (
         select(ImageGenerationJob, City, CityMemory, MediaAsset)
         .join(User, User.id == ImageGenerationJob.user_id)
@@ -451,7 +451,7 @@ def get_image_job(
     job_id: uuid.UUID,
     db: Annotated[Session, Depends(get_db)],
     storage: Annotated[MediaStorage, Depends(get_media_storage)],
-    username: Annotated[str, Query(min_length=1, max_length=64)] = "AuroraRovella",
+    username: Annotated[str | None, Query(min_length=1, max_length=64)] = None,
 ) -> ImageJobOut:
     _, city, memory, source, job = require_job_context(
         db,
@@ -514,8 +514,8 @@ def confirm_image_job_delete(
     db: Annotated[Session, Depends(get_db)],
     storage: Annotated[MediaStorage, Depends(get_media_storage)],
 ) -> ImageJobDeleteConfirmOut:
-    require_actor_username(db, payload.username)
-    user = db.scalar(select(User).where(User.username == payload.username))
+    username = require_actor_username(db, payload.username)
+    user = db.scalar(select(User).where(User.username == username))
     if user is None:
         raise AppError("USER_NOT_FOUND", "找不到图片任务所属的用户。", status_code=404)
     mutation = db.scalar(

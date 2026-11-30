@@ -24,9 +24,9 @@ router = APIRouter(prefix="/map", tags=["map"])
 @router.get("/overview", response_model=MapOverviewOut)
 def get_map_overview(
     db: Annotated[Session, Depends(get_db)],
-    username: Annotated[str, Query()] = "AuroraRovella",
+    username: Annotated[str | None, Query()] = None,
 ) -> MapOverviewOut:
-    require_actor_username(db, username)
+    username = require_actor_username(db, username)
     user = db.scalar(select(User).where(User.username == username))
     if user is None:
         raise AppError("USER_NOT_FOUND", "找不到地图所属的用户。", status_code=404)

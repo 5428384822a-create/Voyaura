@@ -1,0 +1,39 @@
+{
+  "type": "actual-account-media-restore",
+  "state": "passed",
+  "database_kind": "postgresql",
+  "personal_database_used": false,
+  "plan_source": "explicit-software-test-places",
+  "external_text_model_called": false,
+  "checks": [
+    "actual_registration_login_operator_boundary",
+    "labelled_trip_record_saved_under_authenticated_user",
+    "real_minio_defender_photo_video_privacy_and_authenticated_range",
+    "real_comfyui_output_and_authenticated_download_hash",
+    "second_account_cannot_read_generate_delete_or_play_first_accounts_media",
+    "logout_and_device_revocation_invalidate_existing_private_urls",
+    "native_restore_preserves_accounts_and_media_but_invalidates_all_old_sessions",
+    "deleting_restored_account_work_does_not_change_original_files_or_history",
+    "only_this_tests_original_model_artifacts_cleaned_by_owned_deletion"
+  ],
+  "backup": {
+    "backup_id": "8b45c5b024b84b50b7dd00d9ed7158d6",
+    "manifest_sha256": "302e007486d7ba2344369b0fb6176ee599b956bf62c878ca5d9d9a3db22b7b55",
+    "object_count": 5,
+    "provider_file_count": 1,
+    "business_digest": "9f7957a932648e763f3046bcad34d87b5bbfd2ad1ff9e706a103ec1892cf33bb"
+  },
+  "restore": {
+    "backup_id": "8b45c5b024b84b50b7dd00d9ed7158d6",
+    "database_verified": true,
+    "objects_verified": 5,
+    "provider_files_verified": 1,
+    "kept_paused": true,
+    "source_history_detached": true
+  },
+  "trip_id": "0373d531-a03d-425c-9a38-cc0ca9ecd3e6",
+  "record_id": "833861e0-16a7-4d51-9d80-47440f712610",
+  "real_model_job_id": "1b9dd346-b7f4-40da-ae43-7d3cda9f5fcb",
+  "photo_source": "Takashishin CC BY 4.0 public-photo derivative",
+  "video_source": "synthetic public-photo test derivative"
+}

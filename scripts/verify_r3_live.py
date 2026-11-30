@@ -80,6 +80,7 @@ def main():
         "VOYAURA_E2E_OUTPUT": str(folder / "artifacts"),
         "VOYAURA_E2E_REPORT": str(folder / "browser.xml"),
     }
+    env["VOYAURA_AUTH_MODE"]="owner";env["VITE_AUTH_MODE"]="owner"
     # Public, credited photography; EXIF marker and the video below are explicitly
     # synthetic test derivatives, never claims of personal travel or original capture.
     source = ROOT / "web/public/discover/hangzhou.webp"

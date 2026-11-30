@@ -430,13 +430,20 @@ watch(
   },
   { flush: "post" },
 );
+function closeExpiredDialogs(event: Event) {
+  if ((event as CustomEvent).detail?.kind === 'expired') {
+    uploadOpen.value = false; deleteOpen.value = false; styleAsset.value = null;
+  }
+}
 onMounted(async () => {
+  window.addEventListener('voyaura-account-state', closeExpiredDialogs);
   await load();
   await nextTick();
   heading.value?.focus();
   root.value?.scrollIntoView({ block: "start" });
 });
 onBeforeUnmount(() => {
+  window.removeEventListener('voyaura-account-state', closeExpiredDialogs);
   if (suspended) suspended.inert = false;
   alive = false;
   sequence++;

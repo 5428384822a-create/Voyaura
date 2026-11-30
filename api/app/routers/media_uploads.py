@@ -71,7 +71,7 @@ MEDIA_RULES: dict[str, dict[str, tuple[str, ...]]] = {
 
 def require_media_owner(db: Session, *, username: str, adcode: str):
     # Actual records do not require an unrelated "visited city" confirmation.
-    require_actor_username(db, username)
+    username = require_actor_username(db, username)
     user = db.scalar(select(User).where(User.username == username))
     city = db.scalar(select(City).where(City.adcode == adcode))
     if user is None or city is None:
@@ -538,7 +538,7 @@ def get_media_processing_status(
     asset_id: uuid.UUID,
     db: Annotated[Session, Depends(get_db)],
     storage: Annotated[MediaStorage, Depends(get_media_storage)],
-    username: Annotated[str, Query(min_length=1, max_length=64)] = "AuroraRovella",
+    username: Annotated[str | None, Query(min_length=1, max_length=64)] = None,
 ) -> MediaProcessingStatusOut:
     user, city, _ = require_media_owner(db, username=username, adcode=adcode)
     require_memory(db, user=user, city=city, memory_id=memory_id)
@@ -559,7 +559,7 @@ def get_media_processing_status(
 def list_media_tasks(
     adcode: Annotated[str, ApiPath(min_length=6, max_length=12)],
     db: Annotated[Session, Depends(get_db)],
-    username: Annotated[str, Query(min_length=1, max_length=64)] = "AuroraRovella",
+    username: Annotated[str | None, Query(min_length=1, max_length=64)] = None,
 ) -> MediaTaskListOut:
     user, city, _ = require_media_owner(db, username=username, adcode=adcode)
     rows = db.execute(

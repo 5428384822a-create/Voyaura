@@ -1,4 +1,5 @@
 x-media-environment: &media-environment
+  VOYAURA_AUTH_MODE: ${VOYAURA_AUTH_MODE:-owner}
   VOYAURA_REDIS_URL: redis://redis:6379/0
   VOYAURA_MINIO_ENDPOINT: ${VOYAURA_MINIO_ENDPOINT:?Set the public S3 hostname in .env.prod}
   VOYAURA_MINIO_ACCESS_KEY: ${VOYAURA_MINIO_ACCESS_KEY:?Set the MinIO username in .env.prod}

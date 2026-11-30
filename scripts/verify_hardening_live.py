@@ -46,6 +46,7 @@ def main():
          "VOYAURA_REDIS_URL":f"redis://:{password}@127.0.0.1:{redis_port}/0","VOYAURA_MEDIA_QUEUE_KEY":bucket+":media","VOYAURA_IMAGE_QUEUE_KEY":bucket+":image",
          "VOYAURA_AMAP_WEB_KEY":"","VOYAURA_AMAP_WEB_PRIVATE_KEY":"","VOYAURA_AGENT_LLM_ENABLED":"false","VOYAURA_AGENT_LLM_API_KEY":"","VOYAURA_DEEPSEEK_API_KEY":"",
          "VOYAURA_IMAGE_PROVIDER":"comfyui","VOYAURA_COMFYUI_TIMEOUT_SECONDS":"150"}
+    env["VOYAURA_AUTH_MODE"]="owner";env["VITE_AUTH_MODE"]="owner"
     os.environ.update(env);sys.path.insert(0,str(ROOT/"api"))
     from app.backup import create_backup,restore_backup
     from app.integrations.media_storage import MediaStorage

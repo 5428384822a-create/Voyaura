@@ -44,6 +44,9 @@ def wait_ready(url: str, process: subprocess.Popen) -> None:
 
 
 def main() -> int:
+    account_mode="--accounts" in sys.argv
+    production="--production" in sys.argv
+    test_args=[arg for arg in sys.argv[1:] if arg not in {"--accounts","--production"}]
     folder = ROOT / ".local" / ("e2e-" + uuid.uuid4().hex[:10])
     folder.mkdir(parents=True)
     api_port, web_port = free_port(), free_port()
@@ -53,6 +56,12 @@ def main() -> int:
     env = {
         **os.environ,
         "VOYAURA_ENVIRONMENT": "local",
+        "VOYAURA_AUTH_MODE": "accounts" if account_mode else "owner",
+        "VOYAURA_REGISTRATION_ENABLED":"true" if account_mode else "false",
+        "VOYAURA_SESSION_COOKIE_SECURE":"false",
+        "VOYAURA_SESSION_COOKIE_NAME":"voyaura_test_"+uuid.uuid4().hex[:10],
+        "VITE_AUTH_MODE":"accounts" if account_mode else "owner",
+        "VOYAURA_E2E_ACCOUNTS":"1" if account_mode else "0",
         "VOYAURA_DATABASE_URL": "sqlite:///" + (folder / "test.db").as_posix(),
         "VOYAURA_AUTH_TOKEN": token,
         "VOYAURA_AUTH_USERNAME": "AuroraRovella",
@@ -124,6 +133,7 @@ def main() -> int:
                 [
                     node,
                     str(ROOT / "web/node_modules/vite/bin/vite.js"),
+                    *(["preview"] if production else []),
                     "--host",
                     "127.0.0.1",
                     "--strictPort",
@@ -149,8 +159,8 @@ def main() -> int:
             flush=True,
         )
         command = [npm, "run", "test:e2e"]
-        if sys.argv[1:]:
-            command.extend(["--", *sys.argv[1:]])
+        if test_args:
+            command.extend(["--", *test_args])
         return subprocess.call(command, cwd=ROOT / "web", env=env)
     finally:
         # Only the exact two children launched by this invocation are terminated.
