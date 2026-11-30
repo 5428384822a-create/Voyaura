@@ -37,7 +37,9 @@ import ProductHeader from './components/ProductHeader.vue'
 import DiscoverHomeView from './views/DiscoverHomeView.vue'
 import ConnectionPanel from './components/ConnectionPanel.vue'
 import AgentWorkspace from './views/AgentWorkspace.vue'
-import { getAccessToken } from './api/session'
+import { hasAccessSession, isAccountMode, getOwnerUsername } from './api/session'
+import { initializeAccount } from './api/accounts'
+import AccountAccessPanel from './components/AccountAccessPanel.vue'
 import CheckInDialog from './components/CheckInDialog.vue'
 import CityMemoryPanel from './components/CityMemoryPanel.vue'
 import MemoryComposerDialog from './components/MemoryComposerDialog.vue'
@@ -111,7 +113,7 @@ const apiConnected = ref(false)
 const connectionOpen = ref(false)
 const pendingView = ref<AppView | null>(null)
 const pendingDestination = ref<string | null>(null)
-const hasSession = ref(Boolean(getAccessToken()))
+const hasSession = ref(hasAccessSession())
 const overviewBusy = ref(false)
 const agentDirty = ref(false)
 const memoryDirty = ref(false)
@@ -278,9 +280,18 @@ const checkInBusy = computed(
     checkInPhase.value === 'locating' || checkInPhase.value === 'confirming',
 )
 
+const sessionExpired=ref(false)
+async function accountState(event:Event){
+ const kind=(event as CustomEvent).detail?.kind
+ if(kind==='refresh'){try{hasSession.value=await initializeAccount()}catch{hasSession.value=false};return}
+ if(kind==='logout'||kind==='switched'){agentDirty.value=false;memoryDirty.value=false;hasSession.value=false;apiConnected.value=false;overview.value=emptyOverview;window.location.assign('/');return}
+ if(kind==='expired'){hasSession.value=false;apiConnected.value=false;sessionExpired.value=true;connectionOpen.value=true}
+}
 onMounted(async () => {
   window.addEventListener('beforeunload', protectUnload)
-  if (!getAccessToken()) {
+  window.addEventListener('voyaura-account-state',accountState)
+  if(isAccountMode){try{hasSession.value=await initializeAccount()}catch{hasSession.value=false}}
+  if (!hasAccessSession()) {
     if (!['discover', 'profile'].includes(activeView.value)) {
       pendingView.value = activeView.value
       pendingDestination.value = route.fullPath
@@ -293,6 +304,7 @@ onMounted(async () => {
 })
 onBeforeUnmount(() => {
   window.removeEventListener('beforeunload', protectUnload)
+  window.removeEventListener('voyaura-account-state',accountState)
   removeNavigationGuard()
   discardDecision?.(false)
   discardDecision = null
@@ -319,7 +331,7 @@ watch(
 )
 
 function selectView(view: AppView) {
-  if (!['discover', 'profile'].includes(view) && !getAccessToken()) {
+  if (!['discover', 'profile'].includes(view) && !hasAccessSession()) {
     pendingView.value = view
     pendingDestination.value = viewPaths[view]
     connectionOpen.value = true
@@ -334,7 +346,7 @@ function startDiscoveryPlan(intent: DiscoveryIntent) {
   agentCity.value = intent.cityAdcode ?? '440100'
   routeToolsOpen.value = false
   selectedCity.value = null
-  if (!getAccessToken()) {
+  if (!hasAccessSession()) {
     pendingView.value = 'journeys'
     pendingDestination.value = null
     connectionOpen.value = true
@@ -355,6 +367,7 @@ function closeConnection() {
 async function onConnected() {
   connectionOpen.value = false
   hasSession.value = true
+  sessionExpired.value=false
   await loadOverview()
   const next = pendingView.value
   const destination = pendingDestination.value
@@ -409,6 +422,7 @@ async function openRouteTools() {
 }
 
 function reloadDisconnected() {
+  if(isAccountMode){window.location.assign('/');return}
   window.location.reload()
 }
 
@@ -485,7 +499,7 @@ function getBrowserPosition(
 async function previewDevicePosition(position: GeolocationPosition) {
   const { coords } = position
   const payload: CheckInCoordinates = {
-    username: 'AuroraRovella',
+    username: getOwnerUsername(),
     longitude: coords.longitude,
     latitude: coords.latitude,
     accuracy_meters: Number.isFinite(coords.accuracy) ? coords.accuracy : null,
@@ -551,7 +565,7 @@ async function startCheckIn() {
 }
 
 function manualPayload(candidate: CityCandidate): ManualCityCheckIn {
-  return { username: 'AuroraRovella', ...candidate }
+  return { username: getOwnerUsername(), ...candidate }
 }
 
 async function previewCityCandidate(candidate: CityCandidate) {
@@ -760,7 +774,7 @@ async function previewMemory(input: NewMemoryInput) {
   if (!memoryComposerCity.value) return
   memoryError.value = null
   memoryDraft.value = {
-    username: 'AuroraRovella',
+    username: getOwnerUsername(),
     client_request_id: crypto.randomUUID(),
     ...input,
   }
@@ -862,7 +876,7 @@ async function openMemoryDelete(memory: CityMemoryItem) {
   memoryDeletePreview.value = null
   memoryDeleteError.value = null
   memoryDeleteDraft.value = {
-    username: 'AuroraRovella',
+    username: getOwnerUsername(),
     client_request_id: crypto.randomUUID(),
   }
   try {
@@ -927,7 +941,7 @@ async function openMediaDelete(
   mediaDeletePreview.value = null
   mediaDeleteError.value = null
   mediaDeleteDraft.value = {
-    username: 'AuroraRovella',
+    username: getOwnerUsername(),
     client_request_id: crypto.randomUUID(),
   }
   try {
@@ -1079,7 +1093,7 @@ async function previewSelectedImageStyle(draft: {
   if (!imageStyleAsset.value) return
   imageStyleError.value = null
   imageStyleDraft.value = {
-    username: 'AuroraRovella',
+    username: getOwnerUsername(),
     client_request_id: crypto.randomUUID(),
     source_asset_id: imageStyleAsset.value.id,
     ...draft,
@@ -1194,7 +1208,7 @@ async function previewSelectedMedia(file: File) {
   mediaUploadCompleted.value = false
   mediaUploadProgress.value = { loaded: 0, total: file.size, percent: 0 }
   mediaUploadDraft.value = {
-    username: 'AuroraRovella',
+    username: getOwnerUsername(),
     client_request_id: crypto.randomUUID(),
     kind: file.type.startsWith('image/') ? 'photo' : 'vlog',
     filename: file.name,
@@ -1384,7 +1398,7 @@ async function confirmMediaUpload() {
     />
     <DiscoverHomeView
       v-if="
-        activeView === 'discover' || (!hasSession && activeView !== 'profile')
+        activeView === 'discover' || (!hasSession && !sessionExpired && activeView !== 'profile')
       "
       :connected="apiConnected"
       :cover="previewCover"
@@ -1396,6 +1410,7 @@ async function confirmMediaUpload() {
     />
 
     <MapHomeView
+      v-show="!isAccountMode || hasSession"
       v-else-if="activeView === 'map'"
       :overview="overview"
       :api-connected="apiConnected"
@@ -1409,11 +1424,13 @@ async function confirmMediaUpload() {
       @select-city="selectCity"
     />
     <JourneyPlannerView
+      v-show="!isAccountMode || hasSession"
       v-else-if="activeView === 'journeys' && routeToolsOpen"
       :overview="overview"
       @back="routeToolsOpen = false"
     />
     <TripMemoriesView
+      v-show="!isAccountMode || hasSession"
       v-else-if="tripMemoryId"
       :key="tripMemoryId"
       :trip-id="tripMemoryId"
@@ -1427,6 +1444,7 @@ async function confirmMediaUpload() {
       @story-opened="router.replace({path:viewPaths.memories,query:{trip:tripMemoryId,run:$event}})"
     />
     <MemoryLibraryView
+      v-show="!isAccountMode || hasSession"
       v-else-if="activeView === 'memories' && !storyWorkspaceOpen"
       :overview="overview"
       @map="selectView('map')"
@@ -1437,6 +1455,7 @@ async function confirmMediaUpload() {
       @studio="selectView('studio')"
     />
     <AgentWorkspace
+      v-show="!isAccountMode || hasSession"
       v-else-if="activeView === 'journeys' || storyWorkspaceOpen"
       :key="workspaceRenderKey"
       :inert="discardOpen || undefined"
@@ -1465,11 +1484,13 @@ async function confirmMediaUpload() {
       @trip-memories="openTripMemories"
     />
     <ImageStudioView
+      v-show="!isAccountMode || hasSession"
       v-else-if="activeView === 'studio'"
       @back="selectView('map')"
       @memories="selectView('memories')"
     />
     <AccountHomeView
+      v-show="!isAccountMode || hasSession"
       v-else-if="activeView === 'profile'"
       :overview="overview"
       :connected="apiConnected"
@@ -1484,6 +1505,8 @@ async function confirmMediaUpload() {
     />
     <EmptyView v-else :view="activeView" @back="activeView = 'map'" />
 
+    <DiscoverHomeView v-if="isAccountMode && sessionExpired && !hasSession && activeView !== 'discover'" :connected="false" :stats="emptyOverview.stats" @plan="connectionOpen=true" @map="connectionOpen=true" @stories="connectionOpen=true" @connect="connectionOpen=true" />
+
     <AppNavigation
       mode="mobile"
       :active-view="activeView"
@@ -1492,7 +1515,7 @@ async function confirmMediaUpload() {
 
     <Transition name="dialog">
       <CheckInDialog
-        v-if="checkInPhase !== 'idle'"
+        v-if="(checkInPhase !== 'idle') && (!isAccountMode || hasSession)"
         :phase="checkInPhase"
         :preview="checkInPreview"
         :error="checkInError"
@@ -1513,7 +1536,7 @@ async function confirmMediaUpload() {
 
     <Transition name="dialog">
       <PoiSearchDialog
-        v-if="poiSearchOpen"
+        v-if="(poiSearchOpen) && (!isAccountMode || hasSession)"
         :cities="overview.visited_cities"
         :phase="poiSearchPhase"
         :result="poiSearchResult"
@@ -1525,7 +1548,7 @@ async function confirmMediaUpload() {
 
     <Transition name="panel">
       <div
-        v-if="selectedCity"
+        v-if="(selectedCity) && (!isAccountMode || hasSession)"
         class="city-archive-layer"
         @click.self="closeCityMemory"
       >
@@ -1558,8 +1581,9 @@ async function confirmMediaUpload() {
         />
       </div>
     </Transition>
+    <AccountAccessPanel v-if="connectionOpen && isAccountMode" :return-label="pendingView ? '你的私人旅行档案' : undefined" :session-expired="sessionExpired" @close="closeConnection" @connected="onConnected" @disconnected="reloadDisconnected" />
     <ConnectionPanel
-      v-if="connectionOpen"
+      v-if="connectionOpen && !isAccountMode"
       :return-label="
         pendingView
           ? {
@@ -1579,7 +1603,7 @@ async function confirmMediaUpload() {
 
     <Transition name="dialog">
       <MediaUploadDialog
-        v-if="mediaUploadCity && mediaUploadMemory"
+        v-if="(mediaUploadCity && mediaUploadMemory) && (!isAccountMode || hasSession)"
         :city="mediaUploadCity"
         :memory="mediaUploadMemory"
         :phase="mediaUploadPhase"
@@ -1598,7 +1622,7 @@ async function confirmMediaUpload() {
 
     <Transition name="dialog">
       <ImageStyleDialog
-        v-if="imageStyleCity && imageStyleMemory && imageStyleAsset"
+        v-if="(imageStyleCity && imageStyleMemory && imageStyleAsset) && (!isAccountMode || hasSession)"
         :city="imageStyleCity"
         :memory="imageStyleMemory"
         :asset="imageStyleAsset"
@@ -1616,7 +1640,7 @@ async function confirmMediaUpload() {
 
     <Transition name="dialog">
       <MediaDeleteDialog
-        v-if="mediaDeleteCity"
+        v-if="mediaDeleteCity && (!isAccountMode || hasSession)"
         :city="mediaDeleteCity"
         :phase="mediaDeletePhase"
         :preview="mediaDeletePreview"
@@ -1628,7 +1652,7 @@ async function confirmMediaUpload() {
 
     <Transition name="dialog">
       <MemoryComposerDialog
-        v-if="memoryComposerCity"
+        v-if="(memoryComposerCity) && (!isAccountMode || hasSession)"
         :key="`${memoryComposerMode}:${memoryTarget?.id ?? 'new'}`"
         :city="memoryComposerCity"
         :mode="memoryComposerMode"
@@ -1647,7 +1671,7 @@ async function confirmMediaUpload() {
 
     <Transition name="dialog">
       <MemoryDeleteDialog
-        v-if="memoryDeleteCity && memoryDeleteTarget"
+        v-if="memoryDeleteCity && memoryDeleteTarget && (!isAccountMode || hasSession)"
         :city="memoryDeleteCity"
         :phase="memoryDeletePhase"
         :preview="memoryDeletePreview"

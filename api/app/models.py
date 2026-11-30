@@ -11,12 +11,14 @@ from sqlalchemy import (
     DateTime,
     Float,
     ForeignKey,
+    Index,
     Integer,
     Numeric,
     String,
     Text,
     Time,
     UniqueConstraint,
+    func,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -29,10 +31,12 @@ def utcnow() -> datetime:
 
 class User(Base):
     __tablename__ = "users"
-    __table_args__ = (UniqueConstraint("username", name="users_username_key"),)
-
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
     username: Mapped[str] = mapped_column(String(64), unique=True, index=True)
+    __table_args__ = (
+        UniqueConstraint("username", name="users_username_key"),
+        Index("ix_users_username_casefold", func.lower(username), unique=True),
+    )
     display_name: Mapped[str] = mapped_column(String(100))
     email: Mapped[str | None] = mapped_column(String(255), unique=True, nullable=True)
     role: Mapped[str] = mapped_column(String(32), default="traveler")
@@ -612,3 +616,22 @@ class RestoreBinding(Base):
     provider_root: Mapped[str | None]=mapped_column(String(1000),nullable=True)
     backup_id: Mapped[str]=mapped_column(String(64))
     status: Mapped[str]=mapped_column(String(16),default="verified")
+
+
+class AccountSession(Base):
+    __tablename__="account_sessions"
+    id: Mapped[uuid.UUID]=mapped_column(primary_key=True,default=uuid.uuid4)
+    user_id: Mapped[uuid.UUID]=mapped_column(ForeignKey("users.id",ondelete="CASCADE"),index=True)
+    token_hash: Mapped[str]=mapped_column(String(64),unique=True)
+    created_at: Mapped[datetime]=mapped_column(DateTime(timezone=True),default=utcnow)
+    last_seen_at: Mapped[datetime]=mapped_column(DateTime(timezone=True),default=utcnow)
+    expires_at: Mapped[datetime]=mapped_column(DateTime(timezone=True),index=True)
+    revoked_at: Mapped[datetime | None]=mapped_column(DateTime(timezone=True),nullable=True)
+    device_label: Mapped[str]=mapped_column(String(160),default="浏览器")
+
+
+class LoginAttempt(Base):
+    __tablename__="login_attempts"
+    bucket: Mapped[str]=mapped_column(String(64),primary_key=True)
+    window_start: Mapped[datetime]=mapped_column(DateTime(timezone=True))
+    count: Mapped[int]=mapped_column(Integer,default=1)

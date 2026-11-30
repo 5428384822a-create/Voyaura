@@ -1,4 +1,5 @@
 from functools import lru_cache
+from typing import Literal
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -8,9 +9,13 @@ class Settings(BaseSettings):
     # Explicit single-owner access, not a multi-tenant account system.
     auth_token: str = ""
     auth_username: str = "AuroraRovella"
-    database_url: str = (
-        "postgresql+psycopg://voyaura:voyaura_dev_only@127.0.0.1:5433/voyaura"
-    )
+    auth_mode: Literal["owner", "accounts"] = "owner"
+    registration_enabled: bool = False
+    session_cookie_secure: bool = False
+    session_cookie_name: str = "voyaura_session"
+    session_max_hours: int = 168
+    session_idle_hours: int = 24
+    database_url: str = "postgresql+psycopg://voyaura:voyaura_dev_only@127.0.0.1:5433/voyaura"
     cors_origins: str = (
         "http://127.0.0.1:5173,http://localhost:5173,"
         "http://127.0.0.1:5174,http://localhost:5174,"
@@ -80,4 +85,3 @@ def get_settings() -> Settings:
 
 
 settings = get_settings()
-

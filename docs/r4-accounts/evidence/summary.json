@@ -1,0 +1,44 @@
+{
+  "recorded_at": "2026-11-30T09:36:15.568501+00:00",
+  "personal_travel_data_used": false,
+  "backend": {
+    "passed": 248,
+    "report": "api.xml"
+  },
+  "frontend_unit": {
+    "passed": 111,
+    "command": "VITE_AUTH_MODE=owner npm run test"
+  },
+  "postgres_api": {
+    "passed": 132,
+    "report": "postgres.xml"
+  },
+  "legacy_browser": {
+    "passed": 40,
+    "skipped": 6,
+    "reason": "account and real-media suites run separately"
+  },
+  "account_browser": {
+    "passed": 2,
+    "report": "accounts-browser.xml",
+    "viewport_only_not_physical_mobile": true
+  },
+  "live_media_browser": {
+    "passed": 2,
+    "report": "media-browser.xml",
+    "production_build": true
+  },
+  "known_fixed_failures": [
+    "missing timedelta in session listing",
+    "device-revoke test awaited before commit",
+    "PostgreSQL conditional limit changed from driver rowcount to SQL RETURNING",
+    "media test needed to open the actual media action",
+    "hardcoded owner in studio and legacy page actions"
+  ],
+  "not_verified": [
+    "physical iOS/Android",
+    "target Docker/TLS/server",
+    "production long-duration capacity",
+    "online text model"
+  ]
+}

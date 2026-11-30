@@ -1,0 +1,12 @@
+{
+  "type": "owned-postgresql-cleanup",
+  "result": "passed",
+  "recorded_at": "2026-11-30T09:43:29.965397+00:00",
+  "test_cluster": "this checkout .local/postgres only",
+  "pg_ctl_wait_seconds": 180,
+  "native_media_restore_result": "passed",
+  "postgres_api_tests": 132,
+  "stopped_confirmed_in_server_log": true,
+  "other_clusters_touched": false,
+  "initial_60_second_timeout_preserved": true
+}

@@ -85,7 +85,7 @@ def _detail_out(trip: Trip) -> TripDetailOut:
 
 
 def _require_user(db: Session, username: str) -> User:
-    require_actor_username(db, username)
+    username = require_actor_username(db, username)
     user = db.scalar(select(User).where(User.username == username))
     if user is None:
         raise AppError(
@@ -98,7 +98,7 @@ def _require_user(db: Session, username: str) -> User:
 
 
 def _require_trip(db: Session, trip_id: uuid.UUID, username: str) -> Trip:
-    require_actor_username(db, username)
+    username = require_actor_username(db, username)
     trip = db.scalar(
         _trip_query().where(Trip.id == trip_id, Trip.user.has(User.username == username))
     )
@@ -189,7 +189,7 @@ def create_trip(
 @router.get("", response_model=TripListOut)
 def list_trips(
     db: Annotated[Session, Depends(get_db)],
-    username: Annotated[str, Query(min_length=1, max_length=64)] = "AuroraRovella",
+    username: Annotated[str | None, Query(min_length=1, max_length=64)] = None,
     status: Annotated[TripStatus | None, Query()] = None,
     limit: Annotated[int, Query(ge=1, le=100)] = 20,
     offset: Annotated[int, Query(ge=0)] = 0,
@@ -219,7 +219,7 @@ def list_trips(
 def get_trip(
     trip_id: Annotated[uuid.UUID, Path()],
     db: Annotated[Session, Depends(get_db)],
-    username: Annotated[str, Query(min_length=1, max_length=64)] = "AuroraRovella",
+    username: Annotated[str | None, Query(min_length=1, max_length=64)] = None,
 ) -> TripDetailOut:
     return _detail_out(_require_trip(db, trip_id, username))
 
@@ -227,7 +227,7 @@ def get_trip(
 @router.get("/{trip_id}/versions")
 def list_versions(
     trip_id: uuid.UUID, db: Annotated[Session, Depends(get_db)],
-    username: Annotated[str, Query(min_length=1, max_length=64)] = "AuroraRovella",
+    username: Annotated[str | None, Query(min_length=1, max_length=64)] = None,
     limit: Annotated[int, Query(ge=1, le=100)] = 20,
     offset: Annotated[int, Query(ge=0)] = 0,
 ) -> dict:

@@ -9,7 +9,7 @@ from redis import Redis
 from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session
 
-from app.auth import get_actor
+from app.auth import get_actor, require_operator
 from app.config import settings
 from app.database import get_db
 from app.integrations.media_storage import get_media_storage
@@ -22,6 +22,7 @@ router = APIRouter(prefix="/system", tags=["system-readiness"])
 
 @router.get("/readiness")
 def readiness(db: Annotated[Session, Depends(get_db)], actor: Annotated[User, Depends(get_actor)]):
+    require_operator(actor)
     checks = {}
     db.execute(text("SELECT 1"))
     checks["database"] = "ready"
@@ -83,6 +84,7 @@ def readiness(db: Annotated[Session, Depends(get_db)], actor: Annotated[User, De
 
 @router.get("/operations")
 def operations(db: Annotated[Session, Depends(get_db)], actor: Annotated[User, Depends(get_actor)]):
+    require_operator(actor)
     now = datetime.now(UTC)
     groups = {}
     oldest = {}

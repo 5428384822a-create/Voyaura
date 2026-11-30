@@ -9,6 +9,8 @@ COPY web/index.html web/tsconfig*.json web/vite.config.ts web/vitest.config.ts .
 COPY web/public ./public
 COPY web/src ./src
 
+ARG VITE_AUTH_MODE=owner
+ENV VITE_AUTH_MODE=${VITE_AUTH_MODE}
 ARG VITE_AMAP_KEY
 ARG VITE_AMAP_SECURITY_CODE
 ENV VITE_API_BASE_URL=/api/v1

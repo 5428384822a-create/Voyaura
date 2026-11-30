@@ -31,12 +31,13 @@ services:
         condition: service_healthy
     environment:
       VOYAURA_DATABASE_URL: *database-url
-      VOYAURA_AUTH_TOKEN: ${VOYAURA_AUTH_TOKEN:?Set VOYAURA_AUTH_TOKEN in .env.prod}
+      VOYAURA_AUTH_TOKEN: ${VOYAURA_AUTH_TOKEN:-}
+      VOYAURA_AUTH_MODE: ${VOYAURA_AUTH_MODE:-owner}
     command:
       - sh
       - -ec
       - |
-        python -c 'import os; assert len(os.environ["VOYAURA_AUTH_TOKEN"]) >= 32, "VOYAURA_AUTH_TOKEN must have at least 32 characters"'
+        python -c 'import os; assert os.environ.get("VOYAURA_AUTH_MODE") == "accounts" or len(os.environ["VOYAURA_AUTH_TOKEN"]) >= 32, "VOYAURA_AUTH_TOKEN must have at least 32 characters"'
         python -m alembic upgrade head
         python -m app.seed
 
@@ -47,9 +48,13 @@ services:
       migrate:
         condition: service_completed_successfully
     environment:
+      VOYAURA_REGISTRATION_ENABLED: ${VOYAURA_REGISTRATION_ENABLED:-false}
+      VOYAURA_SESSION_COOKIE_SECURE: "true"
+      VOYAURA_SESSION_COOKIE_NAME: ${VOYAURA_SESSION_COOKIE_NAME:-voyaura_session}
       VOYAURA_ENVIRONMENT: production
       VOYAURA_DATABASE_URL: *database-url
-      VOYAURA_AUTH_TOKEN: ${VOYAURA_AUTH_TOKEN:?Set VOYAURA_AUTH_TOKEN in .env.prod}
+      VOYAURA_AUTH_TOKEN: ${VOYAURA_AUTH_TOKEN:-}
+      VOYAURA_AUTH_MODE: ${VOYAURA_AUTH_MODE:-owner}
       VOYAURA_CORS_ORIGINS: ${VOYAURA_PUBLIC_ORIGIN:-}
       VOYAURA_AMAP_WEB_KEY: ${VOYAURA_AMAP_WEB_KEY:-}
       VOYAURA_AMAP_WEB_PRIVATE_KEY: ${VOYAURA_AMAP_WEB_PRIVATE_KEY:-}
@@ -70,6 +75,7 @@ services:
       args:
         NODE_IMAGE: ${NODE_IMAGE:-public.ecr.aws/docker/library/node:24-bookworm-slim}
         NGINX_IMAGE: ${NGINX_IMAGE:-public.ecr.aws/docker/library/nginx:stable-alpine}
+        VITE_AUTH_MODE: ${VOYAURA_AUTH_MODE:-owner}
         VITE_AMAP_KEY: ${VITE_AMAP_KEY:-}
         VITE_AMAP_SECURITY_CODE: ${VITE_AMAP_SECURITY_CODE:-}
     restart: unless-stopped

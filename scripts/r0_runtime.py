@@ -91,6 +91,7 @@ def start(map_config: Path | None) -> None:
     env = {**os.environ, **profile, "PYTHONUTF8": "1", "PYTHONIOENCODING": "utf-8"}
     env["VOYAURA_DEV_API_URL"] = "http://127.0.0.1:" + profile["VOYAURA_LOCAL_API_PORT"]
     env["VITE_API_BASE_URL"] = "/api/v1"
+    env["VITE_AUTH_MODE"] = profile.get("VOYAURA_AUTH_MODE","owner")
     env["VITE_ENABLE_PLANNER_PRACTICE"] = "false"
     records = state()
     if map_config is None and records.get("map_config_file"):

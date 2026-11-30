@@ -17,11 +17,11 @@ from urllib.request import urlopen
 import r0_runtime as runtime
 
 ROOT, LOCAL = runtime.ROOT, runtime.LOCAL
-STATE = LOCAL / "r4h-services.json"
+STATE = LOCAL / "r4a-services.json"
 STOP_MARKER = LOCAL / "graceful-stop.json"
-runtime.STATE = LOCAL / "r4h-processes.json"
-runtime.LOGS = LOCAL / "r4h-logs"
-runtime.PROFILE_LABEL = "R4加固"
+runtime.STATE = LOCAL / "r4a-processes.json"
+runtime.LOGS = LOCAL / "r4a-logs"
+runtime.PROFILE_LABEL = "R4账号"
 
 
 def read_state():
@@ -39,9 +39,9 @@ def initialize():
                 sys.executable,
                 str(ROOT / "scripts/local_setup.py"),
                 "--api-port",
-                "8080",
+                "8090",
                 "--web-port",
-                "5268",
+                "5288",
             ],
             cwd=ROOT,
             check=True,
@@ -51,13 +51,18 @@ def initialize():
     if "VOYAURA_MEDIA_QUEUE_KEY" not in profile:
         password = secrets.token_hex(24)
         values = {
-            "VOYAURA_REDIS_URL": f"redis://:{password}@127.0.0.1:16391/0",
-            "VOYAURA_MEDIA_QUEUE_KEY": "voyaura:r4h:media",
-            "VOYAURA_IMAGE_QUEUE_KEY": "voyaura:r4h:image",
-            "VOYAURA_MINIO_ENDPOINT": "127.0.0.1:19300",
+            "VOYAURA_AUTH_MODE":"accounts",
+            "VOYAURA_REGISTRATION_ENABLED":"true",
+            "VOYAURA_SESSION_COOKIE_SECURE":"false",
+            "VOYAURA_SESSION_COOKIE_NAME":"voyaura_account_5288",
+            "VOYAURA_LOCAL_ACCEPTANCE_PORT":"5290",
+            "VOYAURA_REDIS_URL": f"redis://:{password}@127.0.0.1:16392/0",
+            "VOYAURA_MEDIA_QUEUE_KEY": "voyaura:r4a:media",
+            "VOYAURA_IMAGE_QUEUE_KEY": "voyaura:r4a:image",
+            "VOYAURA_MINIO_ENDPOINT": "127.0.0.1:19400",
             "VOYAURA_MINIO_ACCESS_KEY": "voyaura_r4_" + secrets.token_hex(6),
             "VOYAURA_MINIO_SECRET_KEY": secrets.token_urlsafe(36),
-            "VOYAURA_MINIO_BUCKET": "voyaura-r4h-private",
+            "VOYAURA_MINIO_BUCKET": "voyaura-r4a-private",
             "VOYAURA_FFMPEG_PATH": (LOCAL / "tools/ffmpeg/ffmpeg.exe").as_posix(),
             "VOYAURA_FFPROBE_PATH": (LOCAL / "tools/ffmpeg/ffprobe.exe").as_posix(),
             "VOYAURA_COMFYUI_BASE_URL": "http://127.0.0.1:8189",
@@ -79,7 +84,7 @@ def initialize():
             )
         (LOCAL / "redis-data").mkdir(exist_ok=True)
         (LOCAL / "redis.conf").write_text(
-            f"bind 127.0.0.1\nport 16391\nprotected-mode yes\nrequirepass {password}\n"
+            f"bind 127.0.0.1\nport 16392\nprotected-mode yes\nrequirepass {password}\n"
             'dir "../../redis-data"\nappendonly yes\n',
             encoding="utf-8",
         )
@@ -189,7 +194,7 @@ def main():
         )
         profile = runtime.read_profile()
     if args.action == "prepare":
-        print("R4 empty profile ready; private token:", LOCAL / "access-token.txt")
+        print("Account profile ready. Initialize the existing owner locally with bootstrap_account.py or register a new traveler in the page.")
         return
     env = {**os.environ, **profile, "PYTHONUTF8": "1", "PYTHONIOENCODING": "utf-8"}
     if not (ROOT / "web/dist/version.json").exists():
@@ -214,14 +219,14 @@ def main():
         [str(tools / "redis/redis-server.exe"), "../../redis.conf"],
         tools / "redis",
         env,
-        16391,
+        16392,
     )
     minio_env = {
         **env,
         "MINIO_ROOT_USER": profile["VOYAURA_MINIO_ACCESS_KEY"],
         "MINIO_ROOT_PASSWORD": profile["VOYAURA_MINIO_SECRET_KEY"],
         "MINIO_API_CORS_ALLOW_ORIGIN": profile["VOYAURA_CORS_ORIGINS"]
-        + ",http://127.0.0.1:5270",
+        + ",http://127.0.0.1:5290",
     }
     start_owned(
         "minio",
@@ -230,13 +235,13 @@ def main():
             "server",
             str(LOCAL / "minio-data"),
             "--address",
-            "127.0.0.1:19300",
+            "127.0.0.1:19400",
             "--console-address",
-            "127.0.0.1:19301",
+            "127.0.0.1:19401",
         ],
         ROOT,
         minio_env,
-        19300,
+        19400,
         "/minio/health/ready",
     )
     if profile.get("VOYAURA_IMAGE_PROVIDER") == "comfyui":

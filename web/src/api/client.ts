@@ -45,7 +45,7 @@ import type {
   XiaoxiPlanningCapability,
 } from '../types'
 
-import { getAccessToken, getOwnerUsername } from './session'
+import { getAccessToken, getOwnerUsername, getCsrfToken, isAccountMode, sessionGeneration, expireAccountSession } from './session'
 
 const apiBaseUrl = import.meta.env.VITE_API_BASE_URL ?? '/api/v1'
 
@@ -86,11 +86,14 @@ export class ApiClientError extends Error implements AppErrorInfo {
 
 export async function request<T>(path: string, init?: RequestInit): Promise<T> {
   let response: Response
+  const expectedGeneration=sessionGeneration()
   try {
     response = await fetch(`${apiBaseUrl}${path}`, {
       ...init,
+      credentials:'include',
       headers: {
         'Content-Type': 'application/json',
+        ...(isAccountMode && getCsrfToken() && !['GET','HEAD','OPTIONS'].includes(init?.method ?? 'GET') ? {'X-CSRF-Token':getCsrfToken()}:{}),
         ...(getAccessToken() ? { Authorization: `Bearer ${getAccessToken()}` } : {}),
         ...init?.headers,
       },
@@ -104,8 +107,10 @@ export async function request<T>(path: string, init?: RequestInit): Promise<T> {
     })
   }
 
+  if(isAccountMode && sessionGeneration()!==expectedGeneration)throw new ApiClientError({code:'API_SESSION_CHANGED',message:'账户状态已变化，请重新读取。',details:{},retryable:true})
   if (!response.ok) {
     const payload = (await response.json().catch(() => ({}))) as ApiErrorEnvelope
+    if(isAccountMode && response.status===401 && ['AUTH_REQUIRED','AUTH_SESSION_EXPIRED'].includes(payload.error?.code??''))expireAccountSession()
     throw new ApiClientError({
       code: payload.error?.code ?? `HTTP_${response.status}`,
       message: payload.error?.message ?? '服务返回了无法识别的错误。',
@@ -114,7 +119,9 @@ export async function request<T>(path: string, init?: RequestInit): Promise<T> {
       requestId: payload.error?.request_id ?? response.headers.get('X-Request-ID') ?? undefined,
     })
   }
-  return response.json() as Promise<T>
+  const data=await response.json() as T
+  if(isAccountMode && sessionGeneration()!==expectedGeneration)throw new ApiClientError({code:'API_SESSION_CHANGED',message:'账户状态已变化，请重新读取。',details:{},retryable:true})
+  return data
 }
 
 export function getMapOverview(username = getOwnerUsername()): Promise<MapOverview> {

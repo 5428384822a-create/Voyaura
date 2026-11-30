@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { getOwnerUsername } from "../api/session"
 import {
   AlertTriangle,
   ArrowLeft,
@@ -156,7 +157,7 @@ async function analyzePlanningRequest() {
   planningError.value = null
   try {
     planningPreview.value = await previewXiaoxiPlanning({
-      username: 'AuroraRovella',
+      username: getOwnerUsername(),
       message: planningMessage.value.trim(),
     })
     planningPhase.value = 'ready'

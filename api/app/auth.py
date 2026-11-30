@@ -1,4 +1,4 @@
-"""Fail-closed single-owner access; this is not a multi-tenant account system."""
+"""Explicit owner-token compatibility or password accounts with per-request ownership."""
 
 import hmac
 from collections.abc import AsyncIterator
@@ -25,21 +25,30 @@ async def get_actor(
     db: Annotated[Session, Depends(get_db)],
     credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)],
 ) -> AsyncIterator[User]:
-    configured = settings.auth_token
-    if len(configured) < 32:
-        raise AppError(
-            "AUTH_NOT_CONFIGURED",
-            "访问令牌未配置。请先初始化本机私有访问凭证。",
-            status_code=503,
-        )
-    if credentials is None or not hmac.compare_digest(
-        credentials.credentials.encode("utf-8"), configured.encode("utf-8")
-    ):
-        raise AppError("AUTH_REQUIRED", "请提供有效的私有访问令牌。", status_code=401)
+    if settings.auth_mode == "accounts":
+        from app.accounts import session_actor
 
-    actor = db.scalar(select(User).where(User.username == settings.auth_username))
-    if actor is None:
-        raise AppError("AUTH_ACCOUNT_NOT_FOUND", "访问凭证对应的账户尚未初始化。", status_code=503)
+        actor, session = session_actor(
+            db, request, write=request.method not in {"GET", "HEAD", "OPTIONS"}
+        )
+        db.info["account_session_id"] = session.id
+    else:
+        configured = settings.auth_token
+        if len(configured) < 32:
+            raise AppError(
+                "AUTH_NOT_CONFIGURED",
+                "访问令牌未配置。请先初始化本机私有访问凭证。",
+                status_code=503,
+            )
+        if credentials is None or not hmac.compare_digest(
+            credentials.credentials.encode("utf-8"), configured.encode("utf-8")
+        ):
+            raise AppError("AUTH_REQUIRED", "请提供有效的私有访问令牌。", status_code=401)
+        actor = db.scalar(select(User).where(User.username == settings.auth_username))
+        if actor is None:
+            raise AppError(
+                "AUTH_ACCOUNT_NOT_FOUND", "访问凭证对应的账户尚未初始化。", status_code=503
+            )
     validate_binding(db)
     db.info["actor_id"] = actor.id
     db.info["actor_username"] = actor.username
@@ -59,12 +68,21 @@ async def get_actor(
         yield actor
 
 
-def require_actor_username(db: Session, username: str) -> None:
+def require_actor_username(db: Session, username: str | None) -> str:
     """Guard legacy resolvers, including their implicit default username."""
-    if db.info.get("actor_username") != username:
+    actual = db.info.get("actor_username")
+    if username is None and actual:
+        return actual
+    if actual != username:
         raise AppError("AUTH_FORBIDDEN", "当前凭证无权访问该用户的数据。", status_code=403)
+    return actual
 
 
 @router.get("/me", response_model=UserOut)
 def read_actor(actor: Annotated[User, Depends(get_actor)]) -> User:
     return actor
+
+
+def require_operator(actor):
+    if settings.auth_mode == "accounts" and actor.role != "operator":
+        raise AppError("AUTH_OPERATOR_REQUIRED", "当前账户无权查看运维信息。", status_code=403)

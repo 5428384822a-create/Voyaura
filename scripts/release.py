@@ -47,7 +47,7 @@ def safe_path(name: str) -> bool:
         return False
     if path.suffix in {".db", ".sqlite", ".sqlite3", ".log", ".pyc"}:
         return False
-    if name.startswith(("api/", "web/", "scripts/", "infra/", "worker/", "docs/r0/", "docs/r1/", "docs/r2/", "docs/r3/", "docs/r4/", "docs/r4-hardening/", "contracts/")):
+    if name.startswith(("api/", "web/", "scripts/", "infra/", "worker/", "docs/r0/", "docs/r1/", "docs/r2/", "docs/r3/", "docs/r4/", "docs/r4-hardening/", "docs/r4-accounts/", "contracts/")):
         return not name.startswith(("infra/data/", "worker/data/", "docs/design/"))
     return name in {
         "README.md", "AGENTS.md", "package.json", ".gitignore", ".dockerignore",
@@ -55,7 +55,7 @@ def safe_path(name: str) -> bool:
         "docx/RUNBOOK.md", "docx/DEPLOYMENT.md",
         "PLAN.md", "PROGRESS.md", "启动_R0.cmd", "停止_R0.cmd",
         "CONTRIBUTING.md", "启动_R1.cmd", "停止_R1.cmd",
-        "启动_R2.cmd", "停止_R2.cmd", "启动_R3.cmd", "停止_R3.cmd", "启动_R4.cmd", "停止_R4.cmd", "启动_R4加固.cmd", "停止_R4加固.cmd",
+        "启动_R2.cmd", "停止_R2.cmd", "启动_R3.cmd", "停止_R3.cmd", "启动_R4.cmd", "停止_R4.cmd", "启动_R4加固.cmd", "停止_R4加固.cmd", "启动_R4账号.cmd", "停止_R4账号.cmd",
     }
 
 

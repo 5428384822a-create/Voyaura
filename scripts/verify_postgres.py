@@ -19,7 +19,7 @@ def main() -> None:
         type=Path,
         help="Ignored local JSON with database_url; never commit it.",
     )
-    parser.add_argument("--phase", choices=["r3", "r4", "hardening"], default="r3")
+    parser.add_argument("--phase", choices=["r3", "r4", "hardening", "accounts"], default="r3")
     args = parser.parse_args()
     url = (
         json.loads(args.url_file.read_text(encoding="utf-8"))["database_url"]
@@ -46,6 +46,7 @@ def main() -> None:
         "VOYAURA_DEEPSEEK_API_KEY": "",
         "VOYAURA_AGENT_LLM_API_KEY": "",
         "VOYAURA_IMAGE_PROVIDER": "disabled",
+        "VOYAURA_AUTH_MODE": "owner",
     }
     for command in (
         ["-m", "alembic", "upgrade", "head"],
@@ -57,8 +58,9 @@ def main() -> None:
             "tests/test_trip_workflow.py",
             "tests/test_trip_memories.py",
             "tests/test_media_workflow.py",
-            *(["tests/test_plan_assurance.py", "tests/test_r4_recovery.py"] if args.phase in {"r4", "hardening"} else []),
-            *(["tests/test_maintenance.py"] if args.phase == "hardening" else []),
+            *(["tests/test_plan_assurance.py", "tests/test_r4_recovery.py"] if args.phase in {"r4", "hardening", "accounts"} else []),
+            *(["tests/test_maintenance.py"] if args.phase in {"hardening", "accounts"} else []),
+            *(["tests/test_accounts.py"] if args.phase == "accounts" else []),
             "--junitxml=" + str(ROOT / (".local/" + args.phase + "-postgres.xml")),
         ],
     ):

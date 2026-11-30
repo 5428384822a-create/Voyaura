@@ -67,7 +67,7 @@ class MapOverviewOut(BaseModel):
 
 
 class CheckInCoordinates(BaseModel):
-    username: str = Field(default="AuroraRovella", min_length=1, max_length=64)
+    username: str | None = Field(default=None, min_length=1, max_length=64)
     longitude: float = Field(ge=-180, le=180)
     latitude: float = Field(ge=-90, le=90)
     accuracy_meters: float | None = Field(default=None, ge=0, le=100_000)
@@ -93,7 +93,7 @@ class CheckInConfirmOut(BaseModel):
 
 
 class ManualCityCheckIn(BaseModel):
-    username: str = Field(default="AuroraRovella", min_length=1, max_length=64)
+    username: str | None = Field(default=None, min_length=1, max_length=64)
     adcode: str = Field(pattern=r"^\d{6}$")
     city_name: str = Field(min_length=1, max_length=100)
     province_name: str = Field(default="中国", min_length=1, max_length=100)
@@ -228,7 +228,7 @@ class XiaoxiPlanningContext(BaseModel):
 class XiaoxiPlanningPreviewDraft(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True)
 
-    username: str = Field(default="AuroraRovella", min_length=1, max_length=64)
+    username: str | None = Field(default=None, min_length=1, max_length=64)
     message: str = Field(min_length=1, max_length=2_000)
     context: XiaoxiPlanningContext = Field(default_factory=XiaoxiPlanningContext)
 
@@ -271,7 +271,7 @@ TripStatus = Literal["draft", "confirmed", "planning", "ready", "archived"]
 class TripCreateDraft(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True)
 
-    username: str = Field(default="AuroraRovella", min_length=1, max_length=64)
+    username: str | None = Field(default=None, min_length=1, max_length=64)
     client_request_id: uuid.UUID
     title: str = Field(min_length=1, max_length=160)
     origin_city_name: str | None = Field(default=None, min_length=1, max_length=100)
@@ -485,7 +485,7 @@ class MediaAssetOut(BaseModel):
 
 
 class MediaUploadDraft(BaseModel):
-    username: str = Field(default="AuroraRovella", min_length=1, max_length=64)
+    username: str | None = Field(default=None, min_length=1, max_length=64)
     client_request_id: uuid.UUID
     kind: Literal["photo", "vlog"]
     filename: str = Field(min_length=1, max_length=255)
@@ -516,7 +516,7 @@ class MediaUploadIntentOut(BaseModel):
 
 
 class MediaUploadCompleteDraft(BaseModel):
-    username: str = Field(default="AuroraRovella", min_length=1, max_length=64)
+    username: str | None = Field(default=None, min_length=1, max_length=64)
 
 
 class MediaUploadCompleteOut(BaseModel):
@@ -559,7 +559,7 @@ class MediaTaskListOut(BaseModel):
 
 
 class MediaDeleteDraft(BaseModel):
-    username: str = Field(default="AuroraRovella", min_length=1, max_length=64)
+    username: str | None = Field(default=None, min_length=1, max_length=64)
     client_request_id: uuid.UUID
 
 
@@ -614,7 +614,7 @@ class CityMemoryDetailOut(BaseModel):
 
 
 class CityMemoryDraft(BaseModel):
-    username: str = Field(default="AuroraRovella", min_length=1, max_length=64)
+    username: str | None = Field(default=None, min_length=1, max_length=64)
     client_request_id: uuid.UUID
     title: str = Field(min_length=1, max_length=160)
     body: str | None = Field(default=None, max_length=5000)
@@ -648,7 +648,7 @@ class CityMemoryUpdateConfirmOut(BaseModel):
 
 
 class CityMemoryDeleteDraft(BaseModel):
-    username: str = Field(default="AuroraRovella", min_length=1, max_length=64)
+    username: str | None = Field(default=None, min_length=1, max_length=64)
     client_request_id: uuid.UUID
 
 
@@ -734,7 +734,7 @@ class ImageStyleCatalogOut(BaseModel):
 
 
 class ImageJobDraft(BaseModel):
-    username: str = Field(default="AuroraRovella", min_length=1, max_length=64)
+    username: str | None = Field(default=None, min_length=1, max_length=64)
     source_asset_id: uuid.UUID
     style_id: str = Field(min_length=1, max_length=64)
     prompt: str = Field(default="", max_length=1200)
@@ -836,22 +836,22 @@ class ImageJobClosePreviewOut(BaseModel):
 
 
 class ImageJobCloseDraft(BaseModel):
-    username: str = Field(default="AuroraRovella", min_length=1, max_length=64)
+    username: str | None = Field(default=None, min_length=1, max_length=64)
     confirmation_token: str = Field(min_length=20, max_length=200)
     acknowledge: bool = False
 
 
 class ImageJobReconcileDraft(BaseModel):
-    username: str = Field(default="AuroraRovella", min_length=1, max_length=64)
+    username: str | None = Field(default=None, min_length=1, max_length=64)
 
 
 class ImageJobFavoriteDraft(BaseModel):
-    username: str = Field(default="AuroraRovella", min_length=1, max_length=64)
+    username: str | None = Field(default=None, min_length=1, max_length=64)
     favorite: bool
 
 
 class ImageJobDeleteDraft(BaseModel):
-    username: str = Field(default="AuroraRovella", min_length=1, max_length=64)
+    username: str | None = Field(default=None, min_length=1, max_length=64)
     client_request_id: uuid.UUID
 
 

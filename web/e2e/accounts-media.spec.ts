@@ -1,0 +1,33 @@
+/** Actual local scanner/model/storage, no HTTP mocks. */
+import {test,expect} from '@playwright/test'
+import {resolve} from 'node:path'
+test.skip(process.env.VOYAURA_LIVE_ACCOUNTS!=='1','Run with verify_accounts_live.py')
+test('真实账号照片、视频播放与生成作品',async({page},info)=>{
+ test.setTimeout(90000)
+ const base=process.env.VOYAURA_E2E_WEB_URL!,folder=process.env.VOYAURA_LIVE_FOLDER!
+ const errors:string[]=[];page.on('pageerror',error=>errors.push(error.message))
+ await page.goto(base+'/')
+ await page.getByRole('button',{name:'我的私人档案',exact:true}).click()
+ await page.getByLabel('用户名',{exact:true}).fill(process.env.VOYAURA_LIVE_USERNAME!)
+ await page.getByLabel('密码',{exact:true}).fill(process.env.VOYAURA_LIVE_PASSWORD!)
+ await page.getByRole('button',{name:'登录并继续',exact:true}).click()
+ await expect(page.getByRole('dialog')).toHaveCount(0)
+ await page.goto(base+'/journey/stories?trip='+process.env.VOYAURA_LIVE_TRIP_ID+'&record='+process.env.VOYAURA_LIVE_RECORD_ID)
+ await page.getByRole('button',{name:/查看照片与 Vlog：/}).click()
+ const panel=page.locator('.record-media-panel')
+ await expect(panel).toBeVisible()
+ const photo=panel.locator('.record-media-grid img').first()
+ await expect.poll(()=>photo.evaluate((img:HTMLImageElement)=>img.complete&&img.naturalWidth>0)).toBeTruthy()
+ const video=panel.locator('video')
+ await expect.poll(()=>video.evaluate((v:HTMLVideoElement)=>v.readyState>=1&&v.duration>0)).toBeTruthy()
+ await video.evaluate(async(v:HTMLVideoElement)=>{v.muted=true;await v.play()})
+ await expect.poll(()=>video.evaluate((v:HTMLVideoElement)=>v.currentTime)).toBeGreaterThan(0)
+ await video.evaluate((v:HTMLVideoElement)=>v.pause())
+ await page.screenshot({path:resolve(folder,'actual-media-'+info.project.name+'.png'),fullPage:true})
+ await page.goto(base+'/studio')
+ const images=page.locator('.studio-workspace img')
+ await expect.poll(()=>images.evaluateAll(items=>items.filter(item=>item instanceof HTMLImageElement&&item.complete&&item.naturalWidth>0).length)).toBeGreaterThan(0)
+ await page.screenshot({path:resolve(folder,'actual-work-'+info.project.name+'.png'),fullPage:true})
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBeTruthy()
+ expect(errors).toEqual([])
+})

@@ -134,13 +134,12 @@ def test_cross_user_write_and_default_identity_are_forbidden(
     )
     assert response.status_code == 403
     monkeypatch.setattr(settings, "auth_username", "OtherTraveler")
-    # Omitting username cannot accidentally grant access to the old default owner.
-    assert (
-        auth_client.get(
-            "/api/v1/map/overview", headers={"Authorization": f"Bearer {TOKEN}"}
-        ).status_code
-        == 403
-    )
+    # Omitted username resolves to the authenticated identity, never the former
+    # default owner. Explicit cross-owner requests remain forbidden.
+    current=auth_client.get("/api/v1/map/overview",headers={"Authorization":f"Bearer {TOKEN}"})
+    assert current.status_code==200
+    assert current.json()["username"]=="OtherTraveler"
+    assert auth_client.get("/api/v1/map/overview?username=AuroraRovella",headers={"Authorization":f"Bearer {TOKEN}"}).status_code==403
 
 
 def test_unknown_resource_does_not_reveal_another_users_data(auth_client: TestClient) -> None:

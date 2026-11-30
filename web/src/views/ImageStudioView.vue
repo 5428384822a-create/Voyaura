@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { getOwnerUsername } from "../api/session"
 import {
   AlertTriangle,
   ArrowLeft,
@@ -112,7 +113,7 @@ async function loadJobs(silent = false) {
   if (!silent) loading.value = true
   error.value = null
   const [history, styles] = await Promise.allSettled([
-    getImageJobs('AuroraRovella', favoriteOnly.value),
+    getImageJobs(getOwnerUsername(), favoriteOnly.value),
     catalog.value ? Promise.resolve(catalog.value) : getImageStyles(),
   ])
   if (disposed || version !== loadVersion) return
@@ -180,7 +181,7 @@ async function openDelete(job: ImageJob) {
   deleteRequestId.value = requestId()
   try {
     deletePreview.value = await previewImageJobDelete(job.id, {
-      username: 'AuroraRovella',
+      username: getOwnerUsername(),
       client_request_id: deleteRequestId.value,
     })
     deletePhase.value = 'ready'
@@ -196,7 +197,7 @@ async function confirmDelete() {
   try {
     const deletedId = deleteTarget.value.id
     await confirmImageJobDelete(deletedId, {
-      username: 'AuroraRovella',
+      username: getOwnerUsername(),
       client_request_id: deleteRequestId.value,
     })
     jobs.value = jobs.value.filter((job) => job.id !== deletedId)
