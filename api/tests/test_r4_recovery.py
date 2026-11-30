@@ -140,6 +140,8 @@ def test_close_requires_absent_local_work_lease(ctx, media, unknown, monkeypatch
 
 def test_private_readiness_heartbeats_and_degraded_dependency(ctx, media, monkeypatch):
     class RedisReady:
+        def __enter__(self):return self
+        def __exit__(self,*args):pass
         def ping(self):
             return True
     monkeypatch.setattr(system_status.Redis, "from_url", lambda *a, **k: RedisReady())
@@ -153,6 +155,8 @@ def test_private_readiness_heartbeats_and_degraded_dependency(ctx, media, monkey
     assert response.json()["status"] == "ready"
     assert ctx.client.get("/api/v1/system/readiness", headers={"Authorization": "Bearer wrong"}).status_code == 401
     class RedisBroken:
+        def __enter__(self):return self
+        def __exit__(self,*args):pass
         def ping(self):
             raise OSError("password=this-must-not-leak")
     monkeypatch.setattr(system_status.Redis, "from_url", lambda *a, **k: RedisBroken())

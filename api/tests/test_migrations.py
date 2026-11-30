@@ -36,7 +36,7 @@ def test_real_migration_chain_reaches_single_head(tmp_path: Path, start: str | N
         assert {"users", "city_memories", "media_assets", "agent_runs", "agent_artifacts", "trips", "trip_versions", "object_cleanups"} <= tables
         assert (
             db.execute("SELECT version_num FROM alembic_version").fetchone()[0]
-            == "0019_worker_status"
+            == "0021_restore_completion"
         )
         assert db.execute("SELECT COUNT(*) FROM city_visits").fetchone()[0] == 0
         assert db.execute("SELECT COUNT(*) FROM city_memories").fetchone()[0] == 0

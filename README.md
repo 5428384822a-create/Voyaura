@@ -1,3 +1,13 @@
+# Voyaura · R4运行加固
+
+从r4.0.0-rc.1独立继续；本轮提供维护排空、完整关联备份恢复、故障/任务恢复与私有监控工具，保留既有旅行页面和真实链路。
+
+- 团队入口：[docs/r4-hardening/README.md](docs/r4-hardening/README.md)；[运行恢复](docs/r4-hardening/RUNBOOK.md)；[验收](docs/r4-hardening/VALIDATION.md)。
+- 分支codex/r4-release-hardening；本机Web http://127.0.0.1:5268/ ，API8080。原R4的5248等服务保留；令牌在本目录.local/access-token.txt。
+- 账号功能在加固验收后另分支开发，R5暂不开发。真机/生产发布与长期运行边界见验收记录。
+
+以下保留历史R4及更早阶段说明，当前状态以上述入口为准。
+
 # Voyaura · R4 稳定候选基线
 
 从 R3 标签独立补齐全程分项费用、具体日期开放/门票/预约核对，以及未知图像任务受控结束；继续保留真实规划、正式行程、旅行记录、故事和私有媒体/本地创作。

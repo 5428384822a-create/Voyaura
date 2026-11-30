@@ -22,6 +22,10 @@ def claim(session_factory, model, target_id, eligibility, *, max_attempts=MAX_AT
     now = datetime.now(UTC)
     token = uuid.uuid4()
     with session_factory() as db:
+        from app.maintenance import claim_allowed
+        if not claim_allowed(db):
+            db.rollback()
+            return None
         changed = db.execute(
             update(model)
             .where(
