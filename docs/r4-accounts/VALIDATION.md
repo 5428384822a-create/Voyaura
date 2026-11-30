@@ -32,7 +32,7 @@
 5. 真实媒体页面测试起初把来源记录展开当作打开媒体；改为点击实际“照片与Vlog”入口，随后验证真实图片解码和视频播放。
 6. 实测发现创作页和部分旧城市操作写死AuroraRovella，使新账号403；统一从当前会话获取用户名。增加新账号城市抵达/记忆闭环及真实作品页复验。
 7. 运维初轮遇到本机启动尚未完成、生成密码文件换行问题；修正本轮自建文件并等待服务就绪，实际readiness及monitor通过。未改用户已有密码。
-8. PG验收包装脚本停机默认60秒曾超时；日志确认随后完成实际停机。功能报告保留通过与清理命令失败的区别，不能把整条脚本退出码1解释为全部成功。
+8. PG验收包装脚本停机默认60秒曾超时；日志确认随后完成实际停机。将本轮自有测试集群的pg_ctl等待上限改为180秒，重新运行132项PG测试和全新库的真实原生媒体恢复，最终包装脚本退出0且已停机，见 evidence/postgres-cleanup.json；初轮清理失败记录保留。
 9. 前端unit曾在accounts环境变量下误运行owner兼容断言；明确测试模式后111通过。账号行为用实际accounts构建/真实HTTP浏览器单独验证。
 
 原始初轮失败日志与数据库留在忽略的.local，不打包外发；Git证据保存实际通过报告及本说明。截图目录 `evidence/screens`；本机完整6张正式空档案截图在源码同级“账号实际截图”。
@@ -40,7 +40,7 @@
 ## 人工可审查的画面
 
 - `screens/login-desktop.png`、`screens/login-mobile.png`：实际登录，无令牌表单，密码未填写。
-- `screens/empty-profile-desktop.png`：正式本机空档案，保留0统计，不用假旅行填充。
+- `screens/empty-profile-desktop.png`：正式本机空档案，等待行程与最近任务完成读取后截图，保留0统计，不用假旅行填充。
 - `screens/actual-media-desktop.png`、`screens/actual-media-mobile.png`：标注公开摄影/合成视频的软件记录，实际读取和播放。
 - `screens/actual-work-desktop.png`：实际本机图像模型输出，不是AI概念稿或占位成功图。
 
